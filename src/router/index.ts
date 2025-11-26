@@ -56,6 +56,15 @@ const routes: RouteRecordRaw[] = [
         }
       },
       {
+        path: 'ai-assistant',
+        name: 'AiAssistant',
+        component: () => import('@/views/aiAssistant/index.vue'),
+        meta: { 
+          title: 'AI助手', 
+          icon: 'ChatLineSquare'
+        }
+      },
+      {
         path: 'feedback',
         name: 'Feedback',
         component: () => import('@/views/feedback/index.vue'),

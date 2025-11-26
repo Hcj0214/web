@@ -317,6 +317,13 @@ const menus = [
     }
   },
   {
+    path: '/admin/ai-assistant',
+    meta: { 
+      title: 'AI助手', 
+      icon: 'ChatLineSquare'
+    }
+  },
+  {
     path: '/admin/feedback',
     meta: { title: '用户填报和反馈', icon: 'ChatDotRound' }
   },

@@ -1,139 +1,181 @@
 <template>
-  <!-- 整体容器，负责撑满可视区域 -->
   <div class="ai-assistant-page">
-    <el-card class="assistant-card" shadow="never">
-      <template #header>
-        <div class="card-header">
-          <div>
-            <h2>AI助手</h2>
-            <p class="subtitle">输入问题以获取种植建议或设备诊断提示</p>
-          </div>
-          <el-tag type="success" effect="dark">实验功能</el-tag>
-        </div>
-      </template>
 
-      <!-- 页面主体，包含历史记录列 & 聊天区域 -->
-      <div class="assistant-body">
-        <!-- 历史会话列，可折叠 -->
-        <div class="history-section" :class="{ collapsed: isHistoryCollapsed }">
-          <!-- 历史列表区域（折叠后隐藏） -->
-          <div class="history-panel" v-show="!isHistoryCollapsed">
-            <div class="history-header">
-              <div>
-                <h3>历史对话</h3>
-              </div>
-              <el-button type="primary" size="small" :icon="Plus" @click="handleNewConversation">
-                新建对话
-              </el-button>
+    <!-- 1. 顶部 AI 头部卡片 -->
+    <div class="ai-header-card">
+      <div class="ai-header-content">
+        <!-- 左侧图标与标题 -->
+        <div class="ai-brand">
+          <div class="ai-icon-box">
+            <!-- 使用 Element Plus 的图标或自定义 SVG -->
+            <img :src="agentIcon" alt="AI Agent" class="ai-icon" />
+          </div>
+          <div class="ai-title-group">
+            <div class="main-title">
+              <span>农事 AI 专家</span>
+              <span class="beta-tag">这个是版本号</span>
             </div>
-            <!-- 有历史记录时滚动列表展示 -->
-            <el-scrollbar v-if="orderedConversations.length" class="history-list">
-              <div v-for="item in orderedConversations" :key="item.id" class="history-item"
-                :class="{ active: item.id === activeConversationId, pinned: item.pinned }"
-                @click="selectConversation(item.id)">
-                <div class="history-actions" @click.stop>
-                  <el-dropdown trigger="click" @command="handleHistoryCommand">
-                    <template #default>
-                      <span class="history-more">
-                        <el-icon>
-                          <MoreFilled />
-                        </el-icon>
-                      </span>
-                    </template>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                        <el-dropdown-item class="history-dropdown-item"
-                          :command="{ type: item.pinned ? 'unpin' : 'pin', id: item.id }">
-                          <el-icon class="dropdown-item-icon">
-                            <Top />
-                          </el-icon>
-                          {{ item.pinned ? '取消置顶' : '置顶' }}
-                        </el-dropdown-item>
-                        <el-dropdown-item class="history-dropdown-item" :command="{ type: 'rename', id: item.id }">
-                          <el-icon class="dropdown-item-icon">
-                            <EditPen />
-                          </el-icon>
-                          重命名
-                        </el-dropdown-item>
-                        <el-dropdown-item class="history-dropdown-item danger" divided
-                          :command="{ type: 'delete', id: item.id }">
-                          <el-icon class="dropdown-item-icon">
-                            <Delete />
-                          </el-icon>
-                          删除
-                        </el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
-                </div>
-                <div class="title">
-                  <el-tag v-if="item.pinned" size="small" type="warning" class="pin-tag">置顶</el-tag>
-                  {{ item.title }}
+            <p class="sub-title">基于大数据的智能种植建议与病虫害诊断助手</p>
+          </div>
+        </div>
+        <!-- 右侧装饰或操作 -->
+        <!-- <div class="header-decoration">
+          <el-icon class="decoration-icon">
+            <Opportunity />
+          </el-icon>
+        </div> -->
+      </div>
+    </div>
+
+    <!-- 2. 页面主体：左右布局 -->
+    <div class="assistant-body">
+
+      <!-- 左侧：历史会话列 -->
+      <div class="history-section" :class="{ collapsed: isHistoryCollapsed }">
+        <div class="history-panel">
+          <!-- 顶部新建按钮 -->
+          <div class="history-top-action">
+            <el-button type="primary" class="new-chat-btn" :icon="Plus" @click="handleNewConversation" round>
+              新建对话
+            </el-button>
+          </div>
+
+          <!-- 列表 -->
+          <div class="history-title-label" v-show="!isHistoryCollapsed">最近记录</div>
+          <el-scrollbar v-if="orderedConversations.length" class="history-list">
+            <div v-for="item in orderedConversations" :key="item.id" class="history-item"
+              :class="{ active: item.id === activeConversationId, pinned: item.pinned }"
+              @click="selectConversation(item.id)">
+
+              <div class="history-item-content">
+                <div class="title-row">
+                  <span v-if="item.pinned" class="pin-chip">
+                    <el-icon>
+                      <Top />
+                    </el-icon>
+                    <span class="pin-chip-text">置顶</span>
+                  </span>
+                  <span class="title-text">{{ item.title }}</span>
                 </div>
                 <div class="time">{{ formatTime(item.updatedAt) }}</div>
               </div>
-            </el-scrollbar>
-            <!-- 无历史记录时展示空状态 -->
-            <div v-else class="history-empty">
-              <el-empty description="暂无历史记录" />
+
+              <!-- 操作菜单 -->
+              <div class="history-actions" @click.stop>
+                <el-dropdown trigger="click" @command="handleHistoryCommand">
+                  <span class="history-more-btn">
+                    <el-icon>
+                      <MoreFilled />
+                    </el-icon>
+                  </span>
+                  <template #dropdown>
+                    <el-dropdown-menu class="custom-dropdown">
+                      <el-dropdown-item :command="{ type: item.pinned ? 'unpin' : 'pin', id: item.id }">
+                        {{ item.pinned ? '取消置顶' : '置顶对话' }}
+                      </el-dropdown-item>
+                      <el-dropdown-item :command="{ type: 'rename', id: item.id }">重命名</el-dropdown-item>
+                      <el-dropdown-item divided style="color: #f56c6c;" :command="{ type: 'delete', id: item.id }">
+                        删除对话
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
             </div>
-          </div>
-          <!-- 折叠/展开控制按钮 -->
-          <div class="history-toggle" :title="isHistoryCollapsed ? '展开历史对话' : '收起历史对话'" @click="toggleHistoryPanel">
-            <el-icon v-if="isHistoryCollapsed">
-              <DArrowRight />
-            </el-icon>
-            <el-icon v-else>
-              <DArrowLeft />
-            </el-icon>
+          </el-scrollbar>
+
+          <!-- 空状态 -->
+          <div v-else class="history-empty">
+            <el-empty :image-size="60" description="暂无记录" />
           </div>
         </div>
 
-        <!-- 右侧聊天区域 -->
-        <div class="chat-panel">
-          <!-- 当前会话消息列表 -->
-          <div class="chat-window" v-if="currentConversation">
+        <!-- 折叠条：独立悬浮在右侧 -->
+        <div class="history-toggle-bar" @click="toggleHistoryPanel">
+          <el-icon :class="{ 'is-collapsed': isHistoryCollapsed }">
+            <ArrowLeft />
+          </el-icon>
+        </div>
+      </div>
+
+      <!-- 右侧：聊天主区域 -->
+      <div class="chat-panel">
+        <div class="chat-container">
+          <!-- 消息列表 -->
+          <div class="chat-window" v-if="currentConversation" ref="chatWindowRef">
             <div v-for="(message, index) in currentConversation.messages" :key="index" class="chat-row"
               :class="`chat-row-${message.role}`">
+              <!-- 头像 -->
               <div class="chat-avatar">
-                <img :src="message.role === 'assistant' ? aiAvatar : userAvatar"
-                  :alt="message.role === 'assistant' ? 'AI助手' : '我'" />
+                <img :src="message.role === 'assistant' ? aiAvatar : userAvatar" />
               </div>
-              <div class="chat-message" @contextmenu.prevent="copyMessageContent(message.content)">
-                {{ message.content }}
+              <!-- 消息气泡 -->
+              <div class="chat-bubble-wrapper">
+                <div class="chat-name">{{ message.role === 'assistant' ? 'AI 农事助手' : '我' }}</div>
+                <div class="chat-message">
+                  <button class="copy-btn" type="button" @click.stop="copyMessageContent(message.content)">
+                    <el-icon>
+                      <CopyDocument />
+                    </el-icon>
+                  </button>
+                  {{ message.content }}
+                </div>
               </div>
             </div>
           </div>
-          <!-- 没有激活会话时提示用户 -->
-          <el-empty v-else description="请选择或新建对话" />
+          <el-empty v-else description="点击新建对话开始咨询" class="empty-chat-state" />
 
-          <!-- 输入区域：支持禁用、清除 -->
-          <div class="input-area">
-            <el-input v-model="question" type="textarea" :rows="3" :disabled="!currentConversation"
-              placeholder="请输入想咨询的问题" @keydown="handleInputKeydown" />
-            <el-button type="primary" :disabled="!question.trim() || !currentConversation" class="send-btn"
-              @click="sendQuestion">
-              发送
-            </el-button>
+          <!-- 底部输入框 -->
+          <div class="input-wrapper">
+            <div class="input-box">
+              <el-input v-model="question" type="textarea" :rows="2" resize="none" :disabled="!currentConversation"
+                placeholder="请输入您遇到的问题（例如：贵大农场硬件集群2最近状态如何？）" @keydown="handleInputKeydown" class="custom-textarea" />
+              <div class="input-actions">
+                <span class="tip-text">Enter 发送，Shift + Enter 换行</span>
+                <el-button type="primary" :disabled="!question.trim() || !currentConversation || isSending"
+                  :loading="isSending" class="send-btn" @click="sendQuestion">
+                  <el-icon style="margin-right:4px">
+                    <Position />
+                  </el-icon> 发送
+                </el-button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
-    </el-card>
+
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+// 静态资源：AI/用户头像 & 顶部品牌图标
 import aiAvatar from '@/assets/AIAssistant/AI_assistant.png'
 import userAvatar from '@/assets/AIAssistant/me.png'
-import { DArrowLeft, DArrowRight, EditPen, Delete, MoreFilled, Plus, Top } from '@element-plus/icons-vue'
+import agentIcon from '@/assets/AIAssistant/AgentIcon.png'
+// UI 组件用到的 Element Plus 图标
+import {
+  ArrowLeft, EditPen, Delete, MoreFilled, Plus, Top,
+  Position, Opportunity, CopyDocument
+} from '@element-plus/icons-vue'
+import { sendAiChatRequest, type ChatMessagePayload } from '@/api/aiAssistant'
 
+/**
+ * ChatMessage 表示一条聊天消息，role 区分 AI 或用户
+ */
 interface ChatMessage {
   role: 'assistant' | 'user'
   content: string
+  messageId?: string
+  timestamp?: number
 }
 
+/**
+ * Conversation 表示一整个对话
+ * - saved 用来标记该会话是否已经出现在左侧历史列表（避免展示空会话）
+ */
 interface Conversation {
   id: number
   title: string
@@ -141,6 +183,7 @@ interface Conversation {
   updatedAt: number
   pinned: boolean
   saved: boolean
+  serverId?: string
   messages: ChatMessage[]
 }
 
@@ -149,15 +192,39 @@ type HistoryCommand = {
   id: number
 }
 
-// 生成默认欢迎语，所有新会话以该消息开头，避免空白
+// -------------------- 核心状态 & 常量 --------------------
+
+const conversations = ref<Conversation[]>([]) // 所有历史会话列表
+const activeConversation = ref<Conversation | null>(null) // 当前被选中的会话
+const isHistoryCollapsed = ref(false) // 左侧历史栏是否折叠
+const question = ref('') // 文本输入框内容
+const chatWindowRef = ref<HTMLElement | null>(null) // 聊天窗 DOM，用来滚动到底部
+const isSending = ref(false) // 控制发送按钮 loading 状态
+const DEFAULT_TITLE_PREFIXES = ['新对话', '默认对话'] // 判断标题是否尚未命名
+const MAX_TITLE_LENGTH = 10 // 自动命名时最大字符数
+
+/**
+ * 滚动到聊天窗口底部，保障最新消息可见
+ */
+const scrollToBottom = () => {
+  nextTick(() => {
+    if (chatWindowRef.value) {
+      chatWindowRef.value.scrollTop = chatWindowRef.value.scrollHeight
+    }
+  })
+}
+
+/**
+ * 所有新会话的欢迎消息，避免对话列表为空
+ */
 const createWelcomeMessage = (): ChatMessage => ({
   role: 'assistant',
-  content: '您好，我是您的AI助手，可以为您提供农事建议、病虫害诊断和设备维护提示。'
+  content: '您好，我是您的专属农事AI助手。我可以帮您识别病虫害、制定施肥计划或提供气象预警建议。请问有什么可以帮您？',
+  timestamp: Date.now()
 })
 
 /**
- * 创建一个新的会话实例，每次点击“新建对话”或系统需要默认会话时调用。
- * 默认不会立即加入历史列表，需在首次发送消息后持久化。
+ * 构造一个新的会话对象，默认仅包含欢迎语，尚未保存到历史
  */
 const createConversation = (title?: string): Conversation => {
   const timestamp = Date.now()
@@ -172,11 +239,9 @@ const createConversation = (title?: string): Conversation => {
   }
 }
 
-const conversations = ref<Conversation[]>([])
-const activeConversation = ref<Conversation | null>(null)
-const isHistoryCollapsed = ref(false)
-const question = ref('')
-
+/**
+ * 将最新会话设为当前会话，并清空输入框
+ */
 const startNewConversation = (title?: string) => {
   const newConversation = createConversation(title)
   activeConversation.value = newConversation
@@ -184,12 +249,14 @@ const startNewConversation = (title?: string) => {
   return newConversation
 }
 
-// 列表展示使用的排序结果，置顶优先，其次按最近更新时间倒序
+/**
+ * 历史列表展示逻辑：
+ * 1. 置顶优先
+ * 2. 否则按更新时间倒序
+ */
 const orderedConversations = computed(() => {
   return [...conversations.value].sort((a, b) => {
-    if (a.pinned !== b.pinned) {
-      return a.pinned ? -1 : 1
-    }
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
     return b.updatedAt - a.updatedAt
   })
 })
@@ -197,10 +264,13 @@ const orderedConversations = computed(() => {
 const activeConversationId = computed(() => activeConversation.value?.id ?? null)
 const currentConversation = computed(() => activeConversation.value)
 
+/**
+ * 页面加载时默认创建“默认对话”，供用户直接提问。
+ * 注意：只有真正发送第一条消息后才会保存到历史列表
+ */
 const initConversation = () => {
   startNewConversation('默认对话')
 }
-
 initConversation()
 
 const handleNewConversation = () => {
@@ -208,255 +278,360 @@ const handleNewConversation = () => {
 }
 
 /**
- * 处理用户点击“发送”按钮或按回车发送问题。
- * 逻辑：校验输入 -> 没激活会话则新建 -> 追加用户消息 -> 生成占位回复 -> 更新时间 -> 持久化。
+ * 主流程：发送用户问题 -> 追加到消息数组 -> 模拟 AI 回复 -> 更新标题/历史
  */
-const sendQuestion = () => {
+const sendQuestion = async () => {
+  if (isSending.value) return
   const trimmed = question.value.trim()
   if (!trimmed) return
 
   const conversation = currentConversation.value || startNewConversation()
   if (!conversation) return
 
-  conversation.messages.push({
-    role: 'user',
-    content: trimmed
-  })
-
-  // 占位回复：后续这里变成真实的 AI 调用
-  conversation.messages.push({
-    role: 'assistant',
-    content: '您的问题已收到，AI 模型正在分析，稍后会给出针对性的建议。'
-  })
-
-  conversation.updatedAt = Date.now()
-  updateConversationTitle(conversation, trimmed)
-  persistConversation(conversation, trimmed)
+  conversation.messages.push({ role: 'user', content: trimmed, timestamp: Date.now() })
+  scrollToBottom()
   question.value = ''
-}
 
-const handleInputKeydown = (event: KeyboardEvent) => {
-  if (event.key !== 'Enter' || event.shiftKey) {
-    return
-  }
-  event.preventDefault()
-  sendQuestion()
-}
+  isSending.value = true
 
-const fallbackCopy = (text: string) => {
-  if (typeof document === 'undefined') {
-    throw new Error('document is not available')
-  }
-  const textarea = document.createElement('textarea')
-  textarea.value = text
-  textarea.setAttribute('readonly', 'true')
-  textarea.style.position = 'fixed'
-  textarea.style.left = '-9999px'
-  document.body.appendChild(textarea)
-  textarea.select()
-  document.execCommand('copy')
-  document.body.removeChild(textarea)
-}
+  const historyMessages = conversation.messages.slice(0, -1)
+  const historyPayload = buildHistoryPayload(historyMessages)
 
-const copyMessageContent = async (content: string) => {
-  const text = content ?? ''
-  if (!text) return
   try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-    } else {
-      fallbackCopy(text)
-    }
-    ElMessage.success('内容已复制')
-  } catch {
-    try {
-      fallbackCopy(text)
-      ElMessage.success('内容已复制')
-    } catch (error) {
-      ElMessage.error('复制失败，请手动复制')
-    }
+    const response = await sendAiChatRequest({
+      conversationId: conversation.serverId,
+      prompt: trimmed,
+      history: historyPayload,
+      metadata: {
+        project: 'crop-agent-web',
+        source: 'ai-assistant',
+        locale: 'zh-CN'
+      }
+    })
+
+    conversation.serverId = response.conversationId
+    conversation.messages.push({
+      role: 'assistant',
+      content: response.answer,
+      messageId: response.messageId,
+      timestamp: Date.now()
+    })
+  } catch (error) {
+    console.error('AI 对话接口调用失败', error)
+    conversation.messages.push({
+      role: 'assistant',
+      content: '抱歉，AI 服务暂时不可用，请稍后再试。',
+      timestamp: Date.now()
+    })
+  } finally {
+    conversation.updatedAt = Date.now()
+    updateConversationTitle(conversation, trimmed)
+    persistConversation(conversation, trimmed)
+    isSending.value = false
+    scrollToBottom()
   }
 }
 
 /**
- * 如果会话标题尚未由用户设置，则按第一条输入动态命名。
+ * Enter 发送，Shift+Enter 换行的键盘处理逻辑
+ */
+const handleInputKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
+    sendQuestion()
+  }
+}
+
+/**
+ * 判断当前会话是否仍使用默认标题，进而决定是否要自动命名
+ */
+const shouldAutoRenameConversation = (conversation: Conversation | null) => {
+  if (!conversation) return false
+  if (!conversation.saved) return true
+  return DEFAULT_TITLE_PREFIXES.some((prefix) => conversation.title.startsWith(prefix))
+}
+
+/**
+ * 按首条消息内容生成标题，默认截断至 MAX_TITLE_LENGTH 长度
+ */
+const buildTitleFromMessage = (message: string) => {
+  const trimmed = message.trim()
+  if (!trimmed) return '新对话'
+  return trimmed.length > MAX_TITLE_LENGTH ? `${trimmed.slice(0, MAX_TITLE_LENGTH)}...` : trimmed
+}
+
+/**
+ * 将本地消息结构转换为接口所需的 history 负载
+ */
+const buildHistoryPayload = (messages: ChatMessage[]): ChatMessagePayload[] => {
+  return messages.map((item) => ({
+    role: item.role,
+    content: item.content,
+    messageId: item.messageId,
+    timestamp: item.timestamp
+  }))
+}
+
+/**
+ * 如果当前标题仍是“新对话/默认对话”，则根据用户提问更新为真正标题
  */
 const updateConversationTitle = (conversation: Conversation, message: string) => {
   if (!conversation) return
-  const defaultPrefix = '新对话'
-  if (conversation.title.startsWith(defaultPrefix)) {
-    conversation.title = message.length > 16 ? `${message.slice(0, 16)}...` : message
-  }
+  if (!shouldAutoRenameConversation(conversation)) return
+  conversation.title = buildTitleFromMessage(message)
 }
 
 /**
- * 截取前 8 个字作为会话名，若不足则直接使用全部，再补“...”提示。
- */
-const buildTitleFromMessage = (message: string) => {
-  const base = message.trim().slice(0, 8) || '新会话'
-  return `${base}...`
-}
-
-/**
- * 首次发送后才将会话保存到历史列表，避免展示空会话。
+ * 将会话保存在左侧历史栏：仅在用户第一次发送消息后才持久化
  */
 const persistConversation = (conversation: Conversation, firstMessage: string) => {
   if (conversation.saved) return
+  if (shouldAutoRenameConversation(conversation)) {
+    conversation.title = buildTitleFromMessage(firstMessage)
+  }
   conversation.saved = true
-  conversation.title = buildTitleFromMessage(firstMessage)
   conversations.value = [conversation, ...conversations.value]
 }
 
+/**
+ * 左侧点击切换会话时，更新当前会话并清空输入框
+ */
 const selectConversation = (id: number) => {
   if (activeConversationId.value === id) return
-  const target = findConversation(id)
-  if (!target) return
-  activeConversation.value = target
-  question.value = ''
+  const target = conversations.value.find((item) => item.id === id)
+  if (target) {
+    activeConversation.value = target
+    question.value = ''
+    scrollToBottom()
+  }
 }
 
-// 折叠按钮位于历史面板右侧，便于收起目录节省空间
 const toggleHistoryPanel = () => {
   isHistoryCollapsed.value = !isHistoryCollapsed.value
 }
 
+/**
+ * 历史项“更多”操作入口，统一根据 command.type 分发
+ */
 const handleHistoryCommand = (command: HistoryCommand) => {
   if (!command) return
-  if (command.type === 'rename') {
-    renameConversation(command.id)
-  } else if (command.type === 'pin') {
-    pinConversation(command.id)
-  } else if (command.type === 'unpin') {
-    unpinConversation(command.id)
-  } else if (command.type === 'delete') {
-    confirmDeleteConversation(command.id)
-  }
+  if (command.type === 'rename') renameConversation(command.id)
+  else if (command.type === 'pin') pinConversation(command.id)
+  else if (command.type === 'unpin') unpinConversation(command.id)
+  else if (command.type === 'delete') confirmDeleteConversation(command.id)
 }
 
-const findConversation = (id: number) => conversations.value.find((item) => item.id === id)
-
+/**
+ * 弹出 Element Plus 输入框重命名
+ */
 const renameConversation = async (id: number) => {
-  const target = findConversation(id)
+  const target = conversations.value.find(c => c.id === id)
   if (!target) return
   try {
     const { value } = await ElMessageBox.prompt('请输入新的对话名称', '重命名', {
       confirmButtonText: '确定',
       cancelButtonText: '取消',
       inputValue: target.title,
-      inputPlaceholder: '例如：地块A喷灌策略',
-      inputValidator: (val: string) => (val?.trim() ? true : '名称不能为空')
     })
     target.title = value.trim()
   } catch {
-    // 用户取消
+    // 用户取消输入，忽略错误
   }
 }
 
+/**
+ * 置顶 / 取消置顶只需要切换 pinned 标记并刷新更新时间
+ */
 const pinConversation = (id: number) => {
-  const target = findConversation(id)
-  if (!target) return
-  target.pinned = true
-  target.updatedAt = Date.now()
+  const target = conversations.value.find(c => c.id === id)
+  if (target) {
+    target.pinned = true
+    target.updatedAt = Date.now()
+  }
 }
 
 const unpinConversation = (id: number) => {
-  const target = findConversation(id)
-  if (!target) return
-  target.pinned = false
-  target.updatedAt = Date.now()
+  const target = conversations.value.find(c => c.id === id)
+  if (target) {
+    target.pinned = false
+    target.updatedAt = Date.now()
+  }
 }
 
+/**
+ * 删除对话前先确认；删除当前会话时需要自动切换到下一个
+ */
 const confirmDeleteConversation = async (id: number) => {
   try {
-    await ElMessageBox.confirm('删除后将无法恢复，是否继续？', '提示', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
-    deleteConversation(id)
+    await ElMessageBox.confirm('删除后无法恢复，确定吗？', '提示', { type: 'warning' })
+    conversations.value = conversations.value.filter((item) => item.id !== id)
+    if (!conversations.value.length) startNewConversation()
+    else if (activeConversation.value?.id === id) activeConversation.value = conversations.value[0]
   } catch {
-    // 用户取消
+    // 用户取消删除，忽略
   }
 }
 
-const deleteConversation = (id: number) => {
-  conversations.value = conversations.value.filter((item) => item.id !== id)
-
-  // 没有会话时立即补一条默认记录，避免界面完全空白
-  if (!conversations.value.length) {
-    startNewConversation('默认对话')
-    return
-  }
-
-  if (activeConversation.value?.id === id) {
-    const next = orderedConversations.value[0] || startNewConversation()
-    activeConversation.value = next
-  }
-}
-
-// 将时间戳格式化为 11/26 14:44 的形式，方便在历史列表展示
+/**
+ * 将时间戳格式化为“当日只显示时间，其余显示月/日”，阅读更清晰
+ */
 const formatTime = (timestamp: number) => {
-  return new Date(timestamp).toLocaleString('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
+  const date = new Date(timestamp)
+  const isToday = new Date().toDateString() === date.toDateString()
+  return isToday
+    ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
+}
+
+/**
+ * 点击消息气泡右上角按钮即可复制整段对话内容
+ */
+const copyMessageContent = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success('已复制')
+  } catch {
+    ElMessage.error('复制失败')
+  }
 }
 </script>
 
 <style scoped>
+/* 定义变量：统一配色 (绿色系) */
+:root {
+  --ai-primary-color: #059669;
+  /* 核心绿 */
+  --ai-primary-light: #ecfdf5;
+  /* 极浅绿背景 */
+  --ai-bg-color: #f3f4f6;
+  /* 页面灰底 */
+  --ai-card-bg: #ffffff;
+  --ai-text-main: #1f2937;
+  --ai-text-sub: #6b7280;
+  --ai-border-radius: 12px;
+}
+
 .ai-assistant-page {
   height: 100%;
+  background-color: #f3f4f6;
+  /* 全局浅灰背景 */
+  padding: 16px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-}
-
-.assistant-card {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.assistant-body {
-  display: flex;
   gap: 16px;
-  margin-top: 12px;
-  height: calc(100% - 60px);
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
-.card-header {
+/* --- 1. Header Card 美化 --- */
+.ai-header-card {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px 32px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+  /* 柔和悬浮感 */
+  flex-shrink: 0;
+}
+
+.ai-header-content {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.card-header h2 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.subtitle {
-  margin: 4px 0 0;
-  color: #909399;
-  font-size: 13px;
-}
-
-.history-section {
+.ai-brand {
   display: flex;
-  align-items: stretch;
+  align-items: center;
+  gap: 16px;
+}
+
+.ai-icon-box {
+  width: 52px;
+  height: 52px;
+  background: linear-gradient(135deg, #e0f2f1 0%, #a7f3d0 100%);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #059669;
+  font-size: 28px;
+  box-shadow: 0 4px 10px rgba(5, 150, 105, 0.15);
+}
+
+.ai-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.ai-title-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.main-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #111827;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.beta-tag {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #6ee7b7;
+  padding: 1px 8px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sub-title {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.decoration-icon {
+  font-size: 40px;
+  color: #e5e7eb;
+}
+
+/* --- 2. 布局主体 --- */
+.assistant-body {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  overflow: hidden;
+  /* 防止溢出 */
+}
+
+/* --- 左侧历史栏 --- */
+.history-section {
   position: relative;
+  transition: all 0.3s ease;
+  width: 260px;
+  flex-shrink: 0;
+  display: flex;
+}
+
+.history-section.collapsed {
+  width: 0;
+  margin-right: 20px;
+  /* 给箭头留点位置 */
 }
 
 .history-panel {
-  width: 260px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  padding: 16px;
+  width: 100%;
+  background: #ffffff;
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
-  background-color: #fdfefe;
-  transition: opacity 0.2s ease;
+  padding: 16px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.02);
+  overflow: hidden;
 }
 
 .history-section.collapsed .history-panel {
@@ -464,169 +639,194 @@ const formatTime = (timestamp: number) => {
   pointer-events: none;
 }
 
-.history-section.collapsed .history-toggle {
-  margin-left: 0;
-  border-radius: 6px;
+.history-top-action {
+  margin-bottom: 16px;
 }
 
-.history-toggle {
-  width: 16px;
-  margin-left: 6px;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
-  background-color: #f5f7fa;
-  color: #909399;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-self: stretch;
-  cursor: pointer;
-  transition: background-color 0.2s, color 0.2s;
+.new-chat-btn {
+  width: 100%;
+  background-color: #059669;
+  border-color: #059669;
+  font-weight: 500;
 }
 
-.history-toggle:hover {
-  background-color: #ecf5ff;
-  color: #409eff;
+.new-chat-btn:hover {
+  background-color: #047857;
+  border-color: #047857;
 }
 
-.history-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 12px;
-}
-
-.history-header h3 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.history-header p {
-  margin: 4px 0 0;
-  color: #a0a3a9;
+.history-title-label {
   font-size: 12px;
+  color: #9ca3af;
+  margin-bottom: 8px;
+  padding-left: 4px;
 }
 
 .history-list {
   flex: 1;
 }
 
-.history-empty {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .history-item {
-  padding: 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  border: 1px solid transparent;
-  margin-bottom: 8px;
-  transition: all 0.2s;
   position: relative;
-  padding-right: 36px;
+  padding: 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  margin-bottom: 6px;
+  transition: background 0.2s;
 }
 
 .history-item:hover {
-  border-color: #dcdfe6;
-  background-color: #f3f6f9;
-}
-
-.history-item.pinned {
-  border-color: #f7ba2a;
-  background-color: rgba(247, 186, 42, 0.12);
+  background-color: #f9fafb;
 }
 
 .history-item.active {
-  border-color: #409eff;
-  background-color: rgba(64, 158, 255, 0.12);
+  background-color: #ecfdf5;
+  /* 选中时的浅绿背景 */
 }
 
-.history-item .title {
-  font-weight: 600;
-  color: #303133;
+.history-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  background-color: #059669;
+  border-radius: 0 4px 4px 0;
+}
+
+.history-item-content {
+  padding-right: 24px;
+}
+
+.title-row {
+  font-size: 14px;
+  color: #374151;
+  font-weight: 500;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.history-item .time {
+.active .title-row {
+  color: #059669;
+}
+
+.pin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fff4e6 0%, #ffd59f 100%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 2px 6px rgba(245, 158, 11, 0.25);
+  color: #c05621;
+  font-weight: 600;
   font-size: 12px;
-  color: #909399;
+  margin-right: 6px;
+}
+
+.pin-chip .el-icon {
+  font-size: 13px;
+}
+
+.pin-chip-text {
+  letter-spacing: 1px;
+}
+
+.time {
+  font-size: 12px;
+  color: #9ca3af;
   margin-top: 4px;
 }
 
 .history-actions {
   position: absolute;
-  top: 10px;
   right: 8px;
-  z-index: 2;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 0.2s;
 }
 
-.history-more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.history-item:hover .history-actions {
+  opacity: 1;
+}
+
+.history-more-btn {
+  padding: 4px;
+  color: #9ca3af;
+  cursor: pointer;
+}
+
+.history-more-btn:hover {
+  color: #059669;
+}
+
+/* 折叠开关：悬浮在右侧 */
+.history-toggle-bar {
+  position: absolute;
+  right: -12px;
+  top: 50%;
   width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  color: #a8abb2;
-  transition: background-color 0.2s, color 0.2s;
-}
-
-.history-more:hover {
-  background-color: rgba(64, 158, 255, 0.1);
-  color: #409eff;
-}
-
-.pin-tag {
-  border-color: #f7ba2a;
-  background-color: rgba(247, 186, 42, 0.15);
-  color: #d48806;
-}
-
-.history-dropdown-item {
+  height: 48px;
+  background: #fff;
+  border-radius: 0 12px 12px 0;
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.05);
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 120px;
-  color: #303133;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10;
+  color: #9ca3af;
+  transform: translateY(-50%);
 }
 
-.history-dropdown-item .dropdown-item-icon {
-  color: #606266;
+.history-toggle-bar:hover {
+  color: #059669;
 }
 
-.history-dropdown-item.danger {
-  color: #f56c6c;
+.is-collapsed {
+  transform: rotate(180deg);
 }
 
-.history-dropdown-item.danger .dropdown-item-icon {
-  color: #f56c6c;
-}
-
+/* --- 右侧聊天区域 --- */
 .chat-panel {
   flex: 1;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.chat-container {
+  height: 100%;
   display: flex;
   flex-direction: column;
 }
 
 .chat-window {
   flex: 1;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
-  padding: 16px;
   overflow-y: auto;
-  margin-bottom: 16px;
-  background-color: #f8f9fb;
+  padding: 24px 40px;
+  scroll-behavior: smooth;
+  background-color: #ffffff;
 }
 
 .chat-row {
   display: flex;
   align-items: flex-start;
-  margin-bottom: 12px;
+  margin-bottom: 24px;
+  gap: 16px;
 }
 
 .chat-row-assistant {
@@ -637,47 +837,153 @@ const formatTime = (timestamp: number) => {
   flex-direction: row-reverse;
 }
 
-.chat-avatar {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 72px;
-  color: #606266;
-  font-size: 12px;
+.chat-avatar img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f3f4f6;
 }
 
-.chat-avatar img {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-  margin-bottom: 6px;
+.chat-bubble-wrapper {
+  max-width: 75%;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat-name {
+  font-size: 12px;
+  color: #9ca3af;
+  margin-bottom: 4px;
+}
+
+.chat-row-user .chat-name {
+  text-align: right;
 }
 
 .chat-message {
-  max-width: 80%;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background-color: #ffffff;
+  padding: 12px 18px;
+  border-radius: 12px;
   line-height: 1.6;
-  color: #303133;
+  font-size: 15px;
+  word-wrap: break-word;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.03);
+  position: relative;
+  padding-right: 46px;
 }
 
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  color: #9ca3af;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s, color 0.2s;
+}
+
+.copy-btn:hover {
+  background: rgba(5, 150, 105, 0.12);
+  color: #059669;
+}
+
+.chat-row-user .copy-btn {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+.chat-row-user .copy-btn:hover {
+  background: rgba(255, 255, 255, 0.4);
+  color: #ffffff;
+}
+
+/* AI 气泡样式 */
+.chat-row-assistant .chat-message {
+  background-color: #f9fafb;
+  /* 极浅灰 */
+  color: #374151;
+  border-top-left-radius: 2px;
+  /* 小角设计 */
+  border: 1px solid #f3f4f6;
+}
+
+/* 用户 气泡样式 */
 .chat-row-user .chat-message {
-  background-color: #409eff;
-  color: #fff;
+  background-color: #059669;
+  /* 主题绿 */
+  color: #ffffff;
+  border-top-right-radius: 2px;
 }
 
-.input-area {
-  border-top: 1px solid #ebeef5;
-  padding-top: 16px;
+.empty-chat-state {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  justify-content: center;
+}
+
+/* --- 底部输入区 --- */
+.input-wrapper {
+  padding: 20px 40px;
+  border-top: 1px solid #f3f4f6;
+  background-color: #ffffff;
+}
+
+.input-box {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 12px;
+  transition: all 0.3s;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+}
+
+.input-box:focus-within {
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.1);
+}
+
+/* 覆盖 el-input 默认样式 */
+:deep(.custom-textarea .el-textarea__inner) {
+  box-shadow: none !important;
+  border: none !important;
+  background: transparent;
+  padding: 0;
+  font-size: 15px;
+  resize: none;
+}
+
+.input-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.tip-text {
+  font-size: 12px;
+  color: #9ca3af;
 }
 
 .send-btn {
-  align-self: flex-end;
+  background-color: #059669;
+  border-color: #059669;
+  border-radius: 8px;
+  padding: 8px 20px;
+}
+
+.send-btn:hover {
+  background-color: #047857;
+  border-color: #047857;
+}
+
+.send-btn.is-disabled {
+  background-color: #a7f3d0;
+  border-color: #a7f3d0;
 }
 </style>
