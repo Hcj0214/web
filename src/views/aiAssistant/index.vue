@@ -1,4 +1,5 @@
 <template>
+  <!-- 整体容器，负责撑满可视区域 -->
   <div class="ai-assistant-page">
     <el-card class="assistant-card" shadow="never">
       <template #header>
@@ -11,60 +12,86 @@
         </div>
       </template>
 
+      <!-- 页面主体，包含历史记录列 & 聊天区域 -->
       <div class="assistant-body">
-        <div class="history-panel">
-          <div class="history-header">
-            <div>
-              <h3>历史对话</h3>
-            </div>
-            <el-button type="primary" size="small" :icon="Plus" @click="startNewConversation">
-              新建对话
-            </el-button>
-          </div>
-          <el-scrollbar class="history-list">
-            <div v-for="item in conversations" :key="item.id" class="history-item"
-              :class="{ active: item.id === activeConversationId }" @click="selectConversation(item.id)">
-              <div class="history-actions">
-                <el-dropdown trigger="click" @command="handleHistoryCommand">
-                  <el-tooltip content="更多" placement="top">
-                    <span class="history-more" @click.stop>
-                      <el-icon>
-                        <MoreFilled />
-                      </el-icon>
-                    </span>
-                  </el-tooltip>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item class="history-dropdown-item" :command="{ type: 'pin', id: item.id }">
-                        <el-icon class="dropdown-item-icon">
-                          <Top />
-                        </el-icon>
-                        置顶
-                      </el-dropdown-item>
-                      <el-dropdown-item class="history-dropdown-item" :command="{ type: 'rename', id: item.id }">
-                        <el-icon class="dropdown-item-icon">
-                          <EditPen />
-                        </el-icon>
-                        重命名
-                      </el-dropdown-item>
-                      <el-dropdown-item class="history-dropdown-item danger" divided
-                        :command="{ type: 'delete', id: item.id }">
-                        <el-icon class="dropdown-item-icon">
-                          <Delete />
-                        </el-icon>
-                        删除
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+        <!-- 历史会话列，可折叠 -->
+        <div class="history-section" :class="{ collapsed: isHistoryCollapsed }">
+          <!-- 历史列表区域（折叠后隐藏） -->
+          <div class="history-panel" v-show="!isHistoryCollapsed">
+            <div class="history-header">
+              <div>
+                <h3>历史对话</h3>
               </div>
-              <div class="title">{{ item.title }}</div>
-              <div class="time">{{ formatTime(item.updatedAt) }}</div>
+              <el-button type="primary" size="small" :icon="Plus" @click="handleNewConversation">
+                新建对话
+              </el-button>
             </div>
-          </el-scrollbar>
+            <!-- 有历史记录时滚动列表展示 -->
+            <el-scrollbar v-if="orderedConversations.length" class="history-list">
+              <div v-for="item in orderedConversations" :key="item.id" class="history-item"
+                :class="{ active: item.id === activeConversationId, pinned: item.pinned }"
+                @click="selectConversation(item.id)">
+                <div class="history-actions" @click.stop>
+                  <el-dropdown trigger="click" @command="handleHistoryCommand">
+                    <template #default>
+                      <span class="history-more">
+                        <el-icon>
+                          <MoreFilled />
+                        </el-icon>
+                      </span>
+                    </template>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item class="history-dropdown-item"
+                          :command="{ type: item.pinned ? 'unpin' : 'pin', id: item.id }">
+                          <el-icon class="dropdown-item-icon">
+                            <Top />
+                          </el-icon>
+                          {{ item.pinned ? '取消置顶' : '置顶' }}
+                        </el-dropdown-item>
+                        <el-dropdown-item class="history-dropdown-item" :command="{ type: 'rename', id: item.id }">
+                          <el-icon class="dropdown-item-icon">
+                            <EditPen />
+                          </el-icon>
+                          重命名
+                        </el-dropdown-item>
+                        <el-dropdown-item class="history-dropdown-item danger" divided
+                          :command="{ type: 'delete', id: item.id }">
+                          <el-icon class="dropdown-item-icon">
+                            <Delete />
+                          </el-icon>
+                          删除
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
+                <div class="title">
+                  <el-tag v-if="item.pinned" size="small" type="warning" class="pin-tag">置顶</el-tag>
+                  {{ item.title }}
+                </div>
+                <div class="time">{{ formatTime(item.updatedAt) }}</div>
+              </div>
+            </el-scrollbar>
+            <!-- 无历史记录时展示空状态 -->
+            <div v-else class="history-empty">
+              <el-empty description="暂无历史记录" />
+            </div>
+          </div>
+          <!-- 折叠/展开控制按钮 -->
+          <div class="history-toggle" :title="isHistoryCollapsed ? '展开历史对话' : '收起历史对话'" @click="toggleHistoryPanel">
+            <el-icon v-if="isHistoryCollapsed">
+              <DArrowRight />
+            </el-icon>
+            <el-icon v-else>
+              <DArrowLeft />
+            </el-icon>
+          </div>
         </div>
 
+        <!-- 右侧聊天区域 -->
         <div class="chat-panel">
+          <!-- 当前会话消息列表 -->
           <div class="chat-window" v-if="currentConversation">
             <div v-for="(message, index) in currentConversation.messages" :key="index" class="chat-row"
               :class="`chat-row-${message.role}`">
@@ -72,16 +99,18 @@
                 <img :src="message.role === 'assistant' ? aiAvatar : userAvatar"
                   :alt="message.role === 'assistant' ? 'AI助手' : '我'" />
               </div>
-              <div class="chat-message">
+              <div class="chat-message" @contextmenu.prevent="copyMessageContent(message.content)">
                 {{ message.content }}
               </div>
             </div>
           </div>
+          <!-- 没有激活会话时提示用户 -->
           <el-empty v-else description="请选择或新建对话" />
 
+          <!-- 输入区域：支持禁用、清除 -->
           <div class="input-area">
             <el-input v-model="question" type="textarea" :rows="3" :disabled="!currentConversation"
-              placeholder="请输入想咨询的问题" />
+              placeholder="请输入想咨询的问题" @keydown="handleInputKeydown" />
             <el-button type="primary" :disabled="!question.trim() || !currentConversation" class="send-btn"
               @click="sendQuestion">
               发送
@@ -95,10 +124,10 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import aiAvatar from '@/assets/AIAssistant/AI_assistant.png'
 import userAvatar from '@/assets/AIAssistant/me.png'
-import { EditPen, Delete, MoreFilled, Plus, Top } from '@element-plus/icons-vue'
+import { DArrowLeft, DArrowRight, EditPen, Delete, MoreFilled, Plus, Top } from '@element-plus/icons-vue'
 
 interface ChatMessage {
   role: 'assistant' | 'user'
@@ -111,19 +140,25 @@ interface Conversation {
   createdAt: number
   updatedAt: number
   pinned: boolean
+  saved: boolean
   messages: ChatMessage[]
 }
 
 type HistoryCommand = {
-  type: 'rename' | 'pin' | 'delete'
+  type: 'rename' | 'pin' | 'unpin' | 'delete'
   id: number
 }
 
+// 生成默认欢迎语，所有新会话以该消息开头，避免空白
 const createWelcomeMessage = (): ChatMessage => ({
   role: 'assistant',
   content: '您好，我是您的AI助手，可以为您提供农事建议、病虫害诊断和设备维护提示。'
 })
 
+/**
+ * 创建一个新的会话实例，每次点击“新建对话”或系统需要默认会话时调用。
+ * 默认不会立即加入历史列表，需在首次发送消息后持久化。
+ */
 const createConversation = (title?: string): Conversation => {
   const timestamp = Date.now()
   return {
@@ -132,48 +167,63 @@ const createConversation = (title?: string): Conversation => {
     createdAt: timestamp,
     updatedAt: timestamp,
     pinned: false,
+    saved: false,
     messages: [createWelcomeMessage()]
   }
 }
 
 const conversations = ref<Conversation[]>([])
-const activeConversationId = ref<number | null>(null)
+const activeConversation = ref<Conversation | null>(null)
+const isHistoryCollapsed = ref(false)
+const question = ref('')
 
-const sortConversations = () => {
-  conversations.value = [...conversations.value].sort((a, b) => {
+const startNewConversation = (title?: string) => {
+  const newConversation = createConversation(title)
+  activeConversation.value = newConversation
+  question.value = ''
+  return newConversation
+}
+
+// 列表展示使用的排序结果，置顶优先，其次按最近更新时间倒序
+const orderedConversations = computed(() => {
+  return [...conversations.value].sort((a, b) => {
     if (a.pinned !== b.pinned) {
       return a.pinned ? -1 : 1
     }
     return b.updatedAt - a.updatedAt
   })
-}
+})
+
+const activeConversationId = computed(() => activeConversation.value?.id ?? null)
+const currentConversation = computed(() => activeConversation.value)
 
 const initConversation = () => {
-  const initial = createConversation('默认对话')
-  conversations.value = [initial]
-  activeConversationId.value = initial.id
-  sortConversations()
+  startNewConversation('默认对话')
 }
 
 initConversation()
 
-const currentConversation = computed(() =>
-  conversations.value.find((item) => item.id === activeConversationId.value) || null
-)
+const handleNewConversation = () => {
+  startNewConversation()
+}
 
-const question = ref('')
-
+/**
+ * 处理用户点击“发送”按钮或按回车发送问题。
+ * 逻辑：校验输入 -> 没激活会话则新建 -> 追加用户消息 -> 生成占位回复 -> 更新时间 -> 持久化。
+ */
 const sendQuestion = () => {
   const trimmed = question.value.trim()
-  const conversation = currentConversation.value
-  if (!trimmed || !conversation) return
+  if (!trimmed) return
+
+  const conversation = currentConversation.value || startNewConversation()
+  if (!conversation) return
 
   conversation.messages.push({
     role: 'user',
     content: trimmed
   })
 
-  // 占位回复：后续可替换为真实的 AI 调用
+  // 占位回复：后续这里变成真实的 AI 调用
   conversation.messages.push({
     role: 'assistant',
     content: '您的问题已收到，AI 模型正在分析，稍后会给出针对性的建议。'
@@ -181,10 +231,56 @@ const sendQuestion = () => {
 
   conversation.updatedAt = Date.now()
   updateConversationTitle(conversation, trimmed)
+  persistConversation(conversation, trimmed)
   question.value = ''
-  sortConversations()
 }
 
+const handleInputKeydown = (event: KeyboardEvent) => {
+  if (event.key !== 'Enter' || event.shiftKey) {
+    return
+  }
+  event.preventDefault()
+  sendQuestion()
+}
+
+const fallbackCopy = (text: string) => {
+  if (typeof document === 'undefined') {
+    throw new Error('document is not available')
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', 'true')
+  textarea.style.position = 'fixed'
+  textarea.style.left = '-9999px'
+  document.body.appendChild(textarea)
+  textarea.select()
+  document.execCommand('copy')
+  document.body.removeChild(textarea)
+}
+
+const copyMessageContent = async (content: string) => {
+  const text = content ?? ''
+  if (!text) return
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      fallbackCopy(text)
+    }
+    ElMessage.success('内容已复制')
+  } catch {
+    try {
+      fallbackCopy(text)
+      ElMessage.success('内容已复制')
+    } catch (error) {
+      ElMessage.error('复制失败，请手动复制')
+    }
+  }
+}
+
+/**
+ * 如果会话标题尚未由用户设置，则按第一条输入动态命名。
+ */
 const updateConversationTitle = (conversation: Conversation, message: string) => {
   if (!conversation) return
   const defaultPrefix = '新对话'
@@ -193,18 +289,35 @@ const updateConversationTitle = (conversation: Conversation, message: string) =>
   }
 }
 
-const startNewConversation = () => {
-  const newConversation = createConversation()
-  conversations.value = [newConversation, ...conversations.value]
-  activeConversationId.value = newConversation.id
-  question.value = ''
-  sortConversations()
+/**
+ * 截取前 8 个字作为会话名，若不足则直接使用全部，再补“...”提示。
+ */
+const buildTitleFromMessage = (message: string) => {
+  const base = message.trim().slice(0, 8) || '新会话'
+  return `${base}...`
+}
+
+/**
+ * 首次发送后才将会话保存到历史列表，避免展示空会话。
+ */
+const persistConversation = (conversation: Conversation, firstMessage: string) => {
+  if (conversation.saved) return
+  conversation.saved = true
+  conversation.title = buildTitleFromMessage(firstMessage)
+  conversations.value = [conversation, ...conversations.value]
 }
 
 const selectConversation = (id: number) => {
   if (activeConversationId.value === id) return
-  activeConversationId.value = id
+  const target = findConversation(id)
+  if (!target) return
+  activeConversation.value = target
   question.value = ''
+}
+
+// 折叠按钮位于历史面板右侧，便于收起目录节省空间
+const toggleHistoryPanel = () => {
+  isHistoryCollapsed.value = !isHistoryCollapsed.value
 }
 
 const handleHistoryCommand = (command: HistoryCommand) => {
@@ -213,13 +326,17 @@ const handleHistoryCommand = (command: HistoryCommand) => {
     renameConversation(command.id)
   } else if (command.type === 'pin') {
     pinConversation(command.id)
+  } else if (command.type === 'unpin') {
+    unpinConversation(command.id)
   } else if (command.type === 'delete') {
     confirmDeleteConversation(command.id)
   }
 }
 
+const findConversation = (id: number) => conversations.value.find((item) => item.id === id)
+
 const renameConversation = async (id: number) => {
-  const target = conversations.value.find((item) => item.id === id)
+  const target = findConversation(id)
   if (!target) return
   try {
     const { value } = await ElMessageBox.prompt('请输入新的对话名称', '重命名', {
@@ -230,18 +347,23 @@ const renameConversation = async (id: number) => {
       inputValidator: (val: string) => (val?.trim() ? true : '名称不能为空')
     })
     target.title = value.trim()
-    sortConversations()
   } catch {
     // 用户取消
   }
 }
 
 const pinConversation = (id: number) => {
-  const target = conversations.value.find((item) => item.id === id)
+  const target = findConversation(id)
   if (!target) return
   target.pinned = true
   target.updatedAt = Date.now()
-  sortConversations()
+}
+
+const unpinConversation = (id: number) => {
+  const target = findConversation(id)
+  if (!target) return
+  target.pinned = false
+  target.updatedAt = Date.now()
 }
 
 const confirmDeleteConversation = async (id: number) => {
@@ -258,25 +380,21 @@ const confirmDeleteConversation = async (id: number) => {
 }
 
 const deleteConversation = (id: number) => {
-  let nextList = conversations.value.filter((item) => item.id !== id)
-  if (!nextList.length) {
-    const fallback = createConversation('默认对话')
-    conversations.value = [fallback]
-    activeConversationId.value = fallback.id
-    question.value = ''
-    sortConversations()
+  conversations.value = conversations.value.filter((item) => item.id !== id)
+
+  // 没有会话时立即补一条默认记录，避免界面完全空白
+  if (!conversations.value.length) {
+    startNewConversation('默认对话')
     return
   }
 
-  conversations.value = nextList
-  sortConversations()
-
-  if (activeConversationId.value === id) {
-    activeConversationId.value = conversations.value[0]?.id || null
-    question.value = ''
+  if (activeConversation.value?.id === id) {
+    const next = orderedConversations.value[0] || startNewConversation()
+    activeConversation.value = next
   }
 }
 
+// 将时间戳格式化为 11/26 14:44 的形式，方便在历史列表展示
 const formatTime = (timestamp: number) => {
   return new Date(timestamp).toLocaleString('zh-CN', {
     month: '2-digit',
@@ -324,6 +442,12 @@ const formatTime = (timestamp: number) => {
   font-size: 13px;
 }
 
+.history-section {
+  display: flex;
+  align-items: stretch;
+  position: relative;
+}
+
 .history-panel {
   width: 260px;
   border: 1px solid #ebeef5;
@@ -332,6 +456,37 @@ const formatTime = (timestamp: number) => {
   display: flex;
   flex-direction: column;
   background-color: #fdfefe;
+  transition: opacity 0.2s ease;
+}
+
+.history-section.collapsed .history-panel {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.history-section.collapsed .history-toggle {
+  margin-left: 0;
+  border-radius: 6px;
+}
+
+.history-toggle {
+  width: 16px;
+  margin-left: 6px;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  background-color: #f5f7fa;
+  color: #909399;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.history-toggle:hover {
+  background-color: #ecf5ff;
+  color: #409eff;
 }
 
 .history-header {
@@ -356,6 +511,13 @@ const formatTime = (timestamp: number) => {
   flex: 1;
 }
 
+.history-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .history-item {
   padding: 12px;
   border-radius: 6px;
@@ -372,6 +534,11 @@ const formatTime = (timestamp: number) => {
   background-color: #f3f6f9;
 }
 
+.history-item.pinned {
+  border-color: #f7ba2a;
+  background-color: rgba(247, 186, 42, 0.12);
+}
+
 .history-item.active {
   border-color: #409eff;
   background-color: rgba(64, 158, 255, 0.12);
@@ -380,6 +547,9 @@ const formatTime = (timestamp: number) => {
 .history-item .title {
   font-weight: 600;
   color: #303133;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .history-item .time {
@@ -409,6 +579,12 @@ const formatTime = (timestamp: number) => {
 .history-more:hover {
   background-color: rgba(64, 158, 255, 0.1);
   color: #409eff;
+}
+
+.pin-tag {
+  border-color: #f7ba2a;
+  background-color: rgba(247, 186, 42, 0.15);
+  color: #d48806;
 }
 
 .history-dropdown-item {
