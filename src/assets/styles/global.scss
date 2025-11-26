@@ -1,0 +1,117 @@
+// 卡片样式变量
+:root {
+  --card-radius: 8px;
+  // 显著增强阴影效果，增加不透明度和扩散范围
+  --card-shadow: 0 8px 40px 0 rgba(0, 0, 0, 0.25);
+  --card-padding: 20px;
+  --card-background: #ffffff;
+  --page-background: #f5f7fa;
+  --border-color: #e4e7ed;
+}
+
+// 页面容器基础样式
+.page-container {
+  padding: var(--card-padding);
+  background: var(--page-background);
+  min-height: calc(100vh - 60px);
+}
+
+// 卡片基础样式
+.card-wrapper {
+  background: var(--card-background);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  padding: var(--card-padding);
+  margin-bottom: 16px;
+  border: 1px solid var(--border-color);
+  transition: box-shadow 0.3s ease;
+
+  &:hover {
+    // 悬浮时进一步增强阴影
+    box-shadow: 0 12px 48px 0 rgba(0, 0, 0, 0.35);
+  }
+}
+
+// 标签页卡片样式
+.el-tabs {
+  background: var(--card-background);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  padding: var(--card-padding);
+  border: 1px solid var(--border-color);
+
+  .el-tabs__header {
+    margin: 0 0 20px;
+  }
+
+  .el-tabs__nav-wrap::after {
+    height: 1px;
+    background-color: var(--border-color);
+  }
+
+  .el-tabs__item {
+    height: 40px;
+    line-height: 40px;
+    font-size: 14px;
+    
+    &.is-active {
+      font-weight: 600;
+    }
+  }
+
+  .el-tabs__content {
+    background: var(--page-background);
+    border-radius: var(--card-radius);
+    padding: var(--card-padding);
+  }
+}
+
+// 表格卡片样式
+.table-card {
+  @extend .card-wrapper;
+  padding: 0;
+  overflow: hidden;
+
+  .el-table {
+    margin: 0;
+  }
+}
+
+// 分页卡片样式
+.pagination-card {
+  @extend .card-wrapper;
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px var(--card-padding);
+}
+
+// 搜索区域卡片样式
+.search-card {
+  @extend .card-wrapper;
+  
+  .el-form {
+    margin-bottom: -16px;
+  }
+}
+
+// 对话框卡片样式
+.el-dialog {
+  border-radius: var(--card-radius);
+  overflow: hidden;
+  box-shadow: var(--card-shadow);
+
+  .el-dialog__header {
+    margin: 0;
+    padding: 20px;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .el-dialog__body {
+    padding: var(--card-padding);
+  }
+
+  .el-dialog__footer {
+    padding: 16px var(--card-padding);
+    border-top: 1px solid var(--border-color);
+  }
+} 

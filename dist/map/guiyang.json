@@ -1,0 +1,15 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "修文县"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[106.667187, 26.958782], [106.668234, 26.959123], [106.669876, 26.957654], [106.667245, 26.958890]]]
+      }
+    }
+  ]
+}

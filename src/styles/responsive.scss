@@ -1,0 +1,123 @@
+// 响应式断点
+$breakpoints: (
+  'xs': 320px,
+  'sm': 576px,
+  'md': 768px,
+  'lg': 992px,
+  'xl': 1200px,
+  'xxl': 1600px
+);
+
+// 响应式混合器
+@mixin respond-to($breakpoint) {
+  @if map-has-key($breakpoints, $breakpoint) {
+    @media screen and (max-width: map-get($breakpoints, $breakpoint)) {
+      @content;
+    }
+  }
+}
+
+// 基础响应式类
+.hide-on-mobile {
+  @include respond-to('md') {
+    display: none !important;
+  }
+}
+
+.show-on-mobile {
+  display: none !important;
+  @include respond-to('md') {
+    display: block !important;
+  }
+}
+
+// 响应式容器
+.container {
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 15px;
+  
+  @include respond-to('xl') {
+    max-width: 1140px;
+  }
+  
+  @include respond-to('lg') {
+    max-width: 960px;
+  }
+  
+  @include respond-to('md') {
+    max-width: 720px;
+  }
+  
+  @include respond-to('sm') {
+    max-width: 540px;
+  }
+}
+
+// 响应式网格系统
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -15px;
+}
+
+.col {
+  flex: 1;
+  padding: 0 15px;
+  
+  @include respond-to('md') {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+}
+
+// 响应式字体大小
+html {
+  font-size: 16px;
+  
+  @include respond-to('xl') {
+    font-size: 15px;
+  }
+  
+  @include respond-to('lg') {
+    font-size: 14px;
+  }
+  
+  @include respond-to('md') {
+    font-size: 13px;
+  }
+  
+  @include respond-to('sm') {
+    font-size: 12px;
+  }
+}
+
+// 响应式间距
+:root {
+  --spacing-unit: 1rem;
+  
+  @include respond-to('md') {
+    --spacing-unit: 0.875rem;
+  }
+  
+  @include respond-to('sm') {
+    --spacing-unit: 0.75rem;
+  }
+}
+
+// 响应式图片
+.responsive-img {
+  max-width: 100%;
+  height: auto;
+}
+
+// 响应式表格
+.responsive-table {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  
+  table {
+    min-width: 100%;
+  }
+} 
