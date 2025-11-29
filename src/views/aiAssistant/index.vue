@@ -512,6 +512,7 @@ const copyMessageContent = async (text: string) => {
 }
 
 .ai-assistant-page {
+  min-height: 100vh;
   height: 100%;
   background-color: #f3f4f6;
   /* 全局浅灰背景 */
@@ -602,6 +603,7 @@ const copyMessageContent = async (text: string) => {
 /* --- 2. 布局主体 --- */
 .assistant-body {
   flex: 1;
+  min-height: 0;
   display: flex;
   gap: 16px;
   overflow: hidden;
@@ -799,6 +801,7 @@ const copyMessageContent = async (text: string) => {
 /* --- 右侧聊天区域 --- */
 .chat-panel {
   flex: 1;
+  min-height: 0;
   background: #ffffff;
   border-radius: 16px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.02);
@@ -809,13 +812,15 @@ const copyMessageContent = async (text: string) => {
 }
 
 .chat-container {
-  height: 100%;
+  flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .chat-window {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 24px 40px;
   scroll-behavior: smooth;
@@ -922,7 +927,8 @@ const copyMessageContent = async (text: string) => {
 }
 
 .empty-chat-state {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -931,6 +937,7 @@ const copyMessageContent = async (text: string) => {
 /* --- 底部输入区 --- */
 .input-wrapper {
   padding: 20px 40px;
+  flex-shrink: 0;
   border-top: 1px solid #f3f4f6;
   background-color: #ffffff;
 }
