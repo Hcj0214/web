@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="ai-assistant-page">
 
     <!-- 1. 顶部 AI 头部卡片 -->
@@ -13,7 +13,7 @@
           <div class="ai-title-group">
             <div class="main-title">
               <span>农事 AI 专家</span>
-              <span class="beta-tag">这个是版本号</span>
+              <span class="beta-tag">V.0</span>
             </div>
             <p class="sub-title">基于大数据的智能种植建议与病虫害诊断助手</p>
           </div>
@@ -46,7 +46,6 @@
             <div v-for="item in orderedConversations" :key="item.id" class="history-item"
               :class="{ active: item.id === activeConversationId, pinned: item.pinned }"
               @click="selectConversation(item.id)">
-
               <div class="history-item-content">
                 <div class="title-row">
                   <span v-if="item.pinned" class="pin-chip">
@@ -90,7 +89,7 @@
           </div>
         </div>
 
-        <!-- 折叠条：独立悬浮在右侧 -->
+        <!-- 折叠条：悬浮在右侧 -->
         <div class="history-toggle-bar" @click="toggleHistoryPanel">
           <el-icon :class="{ 'is-collapsed': isHistoryCollapsed }">
             <ArrowLeft />
@@ -129,7 +128,7 @@
           <div class="input-wrapper">
             <div class="input-box">
               <el-input v-model="question" type="textarea" :rows="2" resize="none" :disabled="!currentConversation"
-                placeholder="请输入您遇到的问题（例如：贵大农场硬件集群2最近状态如何？）" @keydown="handleInputKeydown" class="custom-textarea" />
+                placeholder="请输入您遇到的问题（例如：近期农场设备状态如何？）" @keydown="handleInputKeydown" class="custom-textarea" />
               <div class="input-actions">
                 <span class="tip-text">Enter 发送，Shift + Enter 换行</span>
                 <el-button type="primary" :disabled="!question.trim() || !currentConversation || isSending"
@@ -149,63 +148,52 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, nextTick } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-// 静态资源：AI/用户头像 & 顶部品牌图标
-import aiAvatar from '@/assets/AIAssistant/AI_assistant.png'
-import userAvatar from '@/assets/AIAssistant/me.png'
-import agentIcon from '@/assets/AIAssistant/AgentIcon.png'
-// UI 组件用到的 Element Plus 图标
-import {
-  ArrowLeft, EditPen, Delete, MoreFilled, Plus, Top,
-  Position, Opportunity, CopyDocument
-} from '@element-plus/icons-vue'
-import { sendAiChatRequest, type ChatMessagePayload } from '@/api/aiAssistant'
+import { computed, ref, nextTick, onMounted } from "vue"
+import { ElMessage, ElMessageBox } from "element-plus"
+import aiAvatar from "@/assets/AIAssistant/AI_assistant.png"
+import userAvatar from "@/assets/AIAssistant/me.png"
+import agentIcon from "@/assets/AIAssistant/AgentIcon.png"
+import { ArrowLeft, MoreFilled, Plus, Position, Opportunity, CopyDocument, Top } from "@element-plus/icons-vue"
+import { streamChat, getConversations, getConversationMessages, deleteConversation, type ConversationSummary, type ConversationMessagePayload } from "@/api/aiAssistant"
 
-/**
- * ChatMessage 表示一条聊天消息，role 区分 AI 或用户
- */
 interface ChatMessage {
-  role: 'assistant' | 'user'
+  id?: string | number
+  role: "assistant" | "user"
   content: string
-  messageId?: string
-  timestamp?: number
+  images?: { url: string }[]
+  createdAt?: number
 }
 
-/**
- * Conversation 表示一整个对话
- * - saved 用来标记该会话是否已经出现在左侧历史列表（避免展示空会话）
- */
 interface Conversation {
-  id: number
+  id: string
   title: string
   createdAt: number
   updatedAt: number
-  pinned: boolean
-  saved: boolean
-  serverId?: string
   messages: ChatMessage[]
+  serverId?: string
+  hasLoadedMessages: boolean
+  isLocal?: boolean
+  loading?: boolean
+  pinned: boolean
 }
 
 type HistoryCommand = {
-  type: 'rename' | 'pin' | 'unpin' | 'delete'
-  id: number
+  type: "rename" | "pin" | "unpin" | "delete"
+  id: string
 }
 
-// -------------------- 核心状态 & 常量 --------------------
+const conversations = ref<Conversation[]>([])
+const activeConversation = ref<Conversation | null>(null)
+const isHistoryCollapsed = ref(false)
+const question = ref("")
+const chatWindowRef = ref<HTMLElement | null>(null)
+const isSending = ref(false)
+const isHistoryLoading = ref(false)
+const hasInitializedHistory = ref(false)
+const MAX_TITLE_LENGTH = 20
+const LOCAL_META_KEY = "ai_assistant_meta"
+const localMeta = ref<Record<string, { title?: string; pinned?: boolean }>>({})
 
-const conversations = ref<Conversation[]>([]) // 所有历史会话列表
-const activeConversation = ref<Conversation | null>(null) // 当前被选中的会话
-const isHistoryCollapsed = ref(false) // 左侧历史栏是否折叠
-const question = ref('') // 文本输入框内容
-const chatWindowRef = ref<HTMLElement | null>(null) // 聊天窗 DOM，用来滚动到底部
-const isSending = ref(false) // 控制发送按钮 loading 状态
-const DEFAULT_TITLE_PREFIXES = ['新对话', '默认对话'] // 判断标题是否尚未命名
-const MAX_TITLE_LENGTH = 10 // 自动命名时最大字符数
-
-/**
- * 滚动到聊天窗口底部，保障最新消息可见
- */
 const scrollToBottom = () => {
   nextTick(() => {
     if (chatWindowRef.value) {
@@ -214,72 +202,196 @@ const scrollToBottom = () => {
   })
 }
 
-/**
- * 所有新会话的欢迎消息，避免对话列表为空
- */
-const createWelcomeMessage = (): ChatMessage => ({
-  role: 'assistant',
-  content: '您好，我是您的专属农事AI助手。我可以帮您识别病虫害、制定施肥计划或提供气象预警建议。请问有什么可以帮您？',
-  timestamp: Date.now()
-})
+const formatTime = (timestamp: number) => {
+  const date = new Date(timestamp)
+  const isToday = new Date().toDateString() === date.toDateString()
+  return isToday
+    ? date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" })
+}
 
-/**
- * 构造一个新的会话对象，默认仅包含欢迎语，尚未保存到历史
- */
-const createConversation = (title?: string): Conversation => {
-  const timestamp = Date.now()
-  return {
-    id: timestamp,
-    title: title || `新对话 ${conversations.value.length + 1}`,
-    createdAt: timestamp,
-    updatedAt: timestamp,
-    pinned: false,
-    saved: false,
-    messages: [createWelcomeMessage()]
+const loadLocalMeta = () => {
+  try {
+    const raw = localStorage.getItem(LOCAL_META_KEY)
+    localMeta.value = raw ? JSON.parse(raw) : {}
+  } catch {
+    localMeta.value = {}
   }
 }
 
-/**
- * 将最新会话设为当前会话，并清空输入框
- */
-const startNewConversation = (title?: string) => {
-  const newConversation = createConversation(title)
-  activeConversation.value = newConversation
-  question.value = ''
-  return newConversation
+const persistLocalMeta = () => {
+  try {
+    localStorage.setItem(LOCAL_META_KEY, JSON.stringify(localMeta.value))
+  } catch {
+    // ignore storage errors
+  }
 }
 
-/**
- * 历史列表展示逻辑：
- * 1. 置顶优先
- * 2. 否则按更新时间倒序
- */
+const applyLocalMeta = (conversation: Conversation) => {
+  const meta = localMeta.value[conversation.id]
+  conversation.pinned = meta?.pinned ?? false
+  if (meta?.title) {
+    conversation.title = meta.title
+  }
+}
+
+const updateMetaForIdChange = (oldId: string, newId: string) => {
+  if (oldId === newId) return
+  const meta = localMeta.value[oldId]
+  if (meta) {
+    delete localMeta.value[oldId]
+    localMeta.value[newId] = meta
+    persistLocalMeta()
+  }
+}
+
+const createWelcomeMessage = (): ChatMessage => ({
+  role: "assistant",
+  content: "您好，我是您的专属农业 AI 助手。我可以帮您制定农事计划或提供气象预警建议。请问有什么可以帮您？",
+  createdAt: Date.now()
+})
+
+const mapConversationSummary = (item: ConversationSummary): Conversation => {
+  const timestamp = item.created_at ? Date.parse(item.created_at) || Date.now() : Date.now()
+  const conversation: Conversation = {
+    id: String(item.id),
+    serverId: String(item.id),
+    title: item.title || "未命名对话",
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    messages: [],
+    hasLoadedMessages: false,
+    pinned: false
+  }
+  applyLocalMeta(conversation)
+  return conversation
+}
+
+const mapMessagePayload = (payload: ConversationMessagePayload): ChatMessage => ({
+  id: payload.id,
+  role: payload.role === "assistant" ? "assistant" : "user",
+  content: payload.content,
+  images: payload.images,
+  createdAt: payload.created_at ? Date.parse(payload.created_at) || Date.now() : Date.now()
+})
+
 const orderedConversations = computed(() => {
   return [...conversations.value].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
     return b.updatedAt - a.updatedAt
   })
 })
-
 const activeConversationId = computed(() => activeConversation.value?.id ?? null)
 const currentConversation = computed(() => activeConversation.value)
 
-/**
- * 页面加载时默认创建“默认对话”，供用户直接提问。
- * 注意：只有真正发送第一条消息后才会保存到历史列表
- */
-const initConversation = () => {
-  startNewConversation('默认对话')
+const buildTitleFromMessage = (message: string) => {
+  const trimmed = message.trim()
+  if (!trimmed) return "新对话"
+  return trimmed.length > MAX_TITLE_LENGTH ? `${trimmed.slice(0, MAX_TITLE_LENGTH)}...` : trimmed
 }
-initConversation()
+
+const updateConversationTitle = (conversation: Conversation, message: string) => {
+  if (!conversation) return
+  const defaultPrefixes = ["新对话", "默认对话"]
+  const shouldAutoRename = defaultPrefixes.some((prefix) => conversation.title.startsWith(prefix)) || conversation.isLocal
+  if (!shouldAutoRename) return
+  conversation.title = buildTitleFromMessage(message)
+}
+
+const startNewConversation = (title?: string) => {
+  const timestamp = Date.now()
+  const newConversation: Conversation = {
+    id: `local-${timestamp}`,
+    title: title || `新对话${conversations.value.length + 1}`,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    messages: [createWelcomeMessage()],
+    hasLoadedMessages: true,
+    isLocal: true,
+    pinned: false
+  }
+  conversations.value = [newConversation, ...conversations.value]
+  activeConversation.value = newConversation
+  question.value = ""
+  return newConversation
+}
+
+const loadConversationMessages = async (conversation: Conversation) => {
+  if (!conversation.serverId || conversation.loading) return
+  conversation.loading = true
+  try {
+    const messages = await getConversationMessages(conversation.serverId)
+    conversation.messages = messages.map(mapMessagePayload)
+    if (conversation.messages.length) {
+      const last = conversation.messages[conversation.messages.length - 1]
+      conversation.updatedAt = last.createdAt || conversation.updatedAt
+    }
+  } catch (error) {
+    console.error("消息加载失败", error)
+    ElMessage.error("消息加载失败，请稍后重试")
+  } finally {
+    conversation.hasLoadedMessages = true
+    conversation.loading = false
+    scrollToBottom()
+  }
+}
+
+const loadConversationList = async () => {
+  if (hasInitializedHistory.value) return
+  isHistoryLoading.value = true
+  loadLocalMeta()
+  try {
+    const list = await getConversations()
+    conversations.value = list.map(mapConversationSummary)
+    if (conversations.value.length) {
+      activeConversation.value = conversations.value[0]
+      await loadConversationMessages(conversations.value[0])
+    } else {
+      startNewConversation("默认对话")
+    }
+  } catch (error) {
+    console.error("会话列表加载失败", error)
+    ElMessage.error("会话列表加载失败，请稍后重试")
+    startNewConversation("默认对话")
+  } finally {
+    isHistoryLoading.value = false
+    hasInitializedHistory.value = true
+  }
+}
+
+onMounted(() => {
+  loadConversationList()
+})
 
 const handleNewConversation = () => {
   startNewConversation()
 }
 
-/**
- * 主流程：发送用户问题 -> 追加到消息数组 -> 模拟 AI 回复 -> 更新标题/历史
- */
+const selectConversation = async (id: string) => {
+  if (activeConversationId.value === id) return
+  const target = conversations.value.find((item) => item.id === id)
+  if (target) {
+    activeConversation.value = target
+    question.value = ""
+    if (!target.hasLoadedMessages) {
+      await loadConversationMessages(target)
+    } else {
+      scrollToBottom()
+    }
+  }
+}
+
+const toggleHistoryPanel = () => {
+  isHistoryCollapsed.value = !isHistoryCollapsed.value
+}
+
+const handleInputKeydown = (event: KeyboardEvent) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault()
+    sendQuestion()
+  }
+}
+
 const sendQuestion = async () => {
   if (isSending.value) return
   const trimmed = question.value.trim()
@@ -288,221 +400,150 @@ const sendQuestion = async () => {
   const conversation = currentConversation.value || startNewConversation()
   if (!conversation) return
 
-  conversation.messages.push({ role: 'user', content: trimmed, timestamp: Date.now() })
-  scrollToBottom()
-  question.value = ''
+  const now = Date.now()
+  const userMessage: ChatMessage = { role: "user", content: trimmed, createdAt: now }
+  const assistantMessage: ChatMessage = { role: "assistant", content: "", createdAt: now }
 
+  conversation.messages.push(userMessage, assistantMessage)
+  scrollToBottom()
+  question.value = ""
   isSending.value = true
 
-  const historyMessages = conversation.messages.slice(0, -1)
-  const historyPayload = buildHistoryPayload(historyMessages)
+  const formData = new FormData()
+  formData.append("query", trimmed)
+  if (conversation.serverId) {
+    formData.append("conversation_id", conversation.serverId)
+  }
 
   try {
-    const response = await sendAiChatRequest({
-      conversationId: conversation.serverId,
-      prompt: trimmed,
-      history: historyPayload,
-      metadata: {
-        project: 'crop-agent-web',
-        source: 'ai-assistant',
-        locale: 'zh-CN'
-      }
-    })
+    const { response, conversationId } = await streamChat(formData)
 
-    conversation.serverId = response.conversationId
-    conversation.messages.push({
-      role: 'assistant',
-      content: response.answer,
-      messageId: response.messageId,
-      timestamp: Date.now()
-    })
+    if (conversationId && conversationId !== conversation.serverId) {
+      const oldId = conversation.id
+      conversation.id = conversationId
+      conversation.serverId = conversationId
+      updateMetaForIdChange(oldId, conversationId)
+      const index = conversations.value.findIndex((item) => item.id === oldId)
+      if (index !== -1) {
+        conversations.value.splice(index, 1, conversation)
+      }
+    }
+
+    const reader = response.body?.getReader()
+    const decoder = new TextDecoder()
+    if (!reader) throw new Error("Readable stream is not available")
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      assistantMessage.content += decoder.decode(value, { stream: true })
+      scrollToBottom()
+    }
   } catch (error) {
-    console.error('AI 对话接口调用失败', error)
-    conversation.messages.push({
-      role: 'assistant',
-      content: '抱歉，AI 服务暂时不可用，请稍后再试。',
-      timestamp: Date.now()
-    })
+    console.error("AI 对话接口调用失败", error)
+    assistantMessage.content = "抱歉，AI 服务暂时不可用，请稍后再试。"
+    ElMessage.error("发送失败，请稍后重试")
   } finally {
     conversation.updatedAt = Date.now()
     updateConversationTitle(conversation, trimmed)
-    persistConversation(conversation, trimmed)
     isSending.value = false
-    scrollToBottom()
   }
 }
 
-/**
- * Enter 发送，Shift+Enter 换行的键盘处理逻辑
- */
-const handleInputKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Enter' && !event.shiftKey) {
-    event.preventDefault()
-    sendQuestion()
-  }
-}
-
-/**
- * 判断当前会话是否仍使用默认标题，进而决定是否要自动命名
- */
-const shouldAutoRenameConversation = (conversation: Conversation | null) => {
-  if (!conversation) return false
-  if (!conversation.saved) return true
-  return DEFAULT_TITLE_PREFIXES.some((prefix) => conversation.title.startsWith(prefix))
-}
-
-/**
- * 按首条消息内容生成标题，默认截断至 MAX_TITLE_LENGTH 长度
- */
-const buildTitleFromMessage = (message: string) => {
-  const trimmed = message.trim()
-  if (!trimmed) return '新对话'
-  return trimmed.length > MAX_TITLE_LENGTH ? `${trimmed.slice(0, MAX_TITLE_LENGTH)}...` : trimmed
-}
-
-/**
- * 将本地消息结构转换为接口所需的 history 负载
- */
-const buildHistoryPayload = (messages: ChatMessage[]): ChatMessagePayload[] => {
-  return messages.map((item) => ({
-    role: item.role,
-    content: item.content,
-    messageId: item.messageId,
-    timestamp: item.timestamp
-  }))
-}
-
-/**
- * 如果当前标题仍是“新对话/默认对话”，则根据用户提问更新为真正标题
- */
-const updateConversationTitle = (conversation: Conversation, message: string) => {
-  if (!conversation) return
-  if (!shouldAutoRenameConversation(conversation)) return
-  conversation.title = buildTitleFromMessage(message)
-}
-
-/**
- * 将会话保存在左侧历史栏：仅在用户第一次发送消息后才持久化
- */
-const persistConversation = (conversation: Conversation, firstMessage: string) => {
-  if (conversation.saved) return
-  if (shouldAutoRenameConversation(conversation)) {
-    conversation.title = buildTitleFromMessage(firstMessage)
-  }
-  conversation.saved = true
-  conversations.value = [conversation, ...conversations.value]
-}
-
-/**
- * 左侧点击切换会话时，更新当前会话并清空输入框
- */
-const selectConversation = (id: number) => {
-  if (activeConversationId.value === id) return
-  const target = conversations.value.find((item) => item.id === id)
-  if (target) {
-    activeConversation.value = target
-    question.value = ''
-    scrollToBottom()
-  }
-}
-
-const toggleHistoryPanel = () => {
-  isHistoryCollapsed.value = !isHistoryCollapsed.value
-}
-
-/**
- * 历史项“更多”操作入口，统一根据 command.type 分发
- */
-const handleHistoryCommand = (command: HistoryCommand) => {
+const handleHistoryCommand = async (command: HistoryCommand) => {
   if (!command) return
-  if (command.type === 'rename') renameConversation(command.id)
-  else if (command.type === 'pin') pinConversation(command.id)
-  else if (command.type === 'unpin') unpinConversation(command.id)
-  else if (command.type === 'delete') confirmDeleteConversation(command.id)
+  if (command.type === "rename") await renameConversation(command.id)
+  else if (command.type === "pin") await pinConversation(command.id)
+  else if (command.type === "unpin") await unpinConversation(command.id)
+  else if (command.type === "delete") await confirmDeleteConversation(command.id)
 }
 
-/**
- * 弹出 Element Plus 输入框重命名
- */
-const renameConversation = async (id: number) => {
+const renameConversation = async (id: string) => {
   const target = conversations.value.find(c => c.id === id)
   if (!target) return
   try {
-    const { value } = await ElMessageBox.prompt('请输入新的对话名称', '重命名', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      inputValue: target.title,
+    const { value } = await ElMessageBox.prompt("请输入新的对话名称", "重命名", {
+      confirmButtonText: "确定",
+      cancelButtonText: "取消",
+      inputValue: target.title
     })
-    target.title = value.trim()
+    const newTitle = value.trim()
+    if (newTitle) {
+      target.title = newTitle
+      localMeta.value[target.id] = { ...(localMeta.value[target.id] || {}), title: newTitle, pinned: target.pinned }
+      persistLocalMeta()
+    }
   } catch {
-    // 用户取消输入，忽略错误
+    // 用户取消
   }
 }
 
-/**
- * 置顶 / 取消置顶只需要切换 pinned 标记并刷新更新时间
- */
-const pinConversation = (id: number) => {
+const pinConversation = async (id: string) => {
   const target = conversations.value.find(c => c.id === id)
   if (target) {
     target.pinned = true
     target.updatedAt = Date.now()
+    localMeta.value[target.id] = { ...(localMeta.value[target.id] || {}), pinned: true, title: target.title }
+    persistLocalMeta()
   }
 }
 
-const unpinConversation = (id: number) => {
+const unpinConversation = async (id: string) => {
   const target = conversations.value.find(c => c.id === id)
   if (target) {
     target.pinned = false
     target.updatedAt = Date.now()
+    localMeta.value[target.id] = { ...(localMeta.value[target.id] || {}), pinned: false, title: target.title }
+    persistLocalMeta()
   }
 }
 
-/**
- * 删除对话前先确认；删除当前会话时需要自动切换到下一个
- */
-const confirmDeleteConversation = async (id: number) => {
+const confirmDeleteConversation = async (id: string) => {
+  const target = conversations.value.find((item) => item.id === id)
+  if (!target) return
   try {
-    await ElMessageBox.confirm('删除后无法恢复，确定吗？', '提示', { type: 'warning' })
+    await ElMessageBox.confirm("删除后无法恢复，确定吗？", "提示", { type: "warning" })
     conversations.value = conversations.value.filter((item) => item.id !== id)
-    if (!conversations.value.length) startNewConversation()
-    else if (activeConversation.value?.id === id) activeConversation.value = conversations.value[0]
+    if (!conversations.value.length) {
+      startNewConversation()
+    } else if (activeConversation.value?.id === id) {
+      activeConversation.value = orderedConversations.value[0] || conversations.value[0]
+      scrollToBottom()
+    }
+    if (target.serverId) {
+      try {
+        await deleteConversation(target.serverId)
+      } catch (error) {
+        console.error("删除会话记录失败", error)
+        ElMessage.error("删除会话记录失败，请稍后再试")
+      }
+    }
+    if (localMeta.value[id]) {
+      delete localMeta.value[id]
+      persistLocalMeta()
+    }
   } catch {
-    // 用户取消删除，忽略
+    // 用户取消删除
   }
 }
 
-/**
- * 将时间戳格式化为“当日只显示时间，其余显示月/日”，阅读更清晰
- */
-const formatTime = (timestamp: number) => {
-  const date = new Date(timestamp)
-  const isToday = new Date().toDateString() === date.toDateString()
-  return isToday
-    ? date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
-}
-
-/**
- * 点击消息气泡右上角按钮即可复制整段对话内容
- */
 const copyMessageContent = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制')
+    ElMessage.success("已复制")
   } catch {
-    ElMessage.error('复制失败')
+    ElMessage.error("复制失败")
   }
 }
 </script>
 
 <style scoped>
-/* 定义变量：统一配色 (绿色系) */
+/* 定义变量：统一配色（绿色系） */
 :root {
   --ai-primary-color: #059669;
-  /* 核心绿 */
+  /* 核心绿色 */
   --ai-primary-light: #ecfdf5;
-  /* 极浅绿背景 */
+  /* 浅绿背景 */
   --ai-bg-color: #f3f4f6;
   /* 页面灰底 */
   --ai-card-bg: #ffffff;
@@ -512,8 +553,7 @@ const copyMessageContent = async (text: string) => {
 }
 
 .ai-assistant-page {
-  min-height: 100vh;
-  height: 100%;
+  height: 80vh;
   background-color: #f3f4f6;
   /* 全局浅灰背景 */
   padding: 16px;
@@ -603,7 +643,6 @@ const copyMessageContent = async (text: string) => {
 /* --- 2. 布局主体 --- */
 .assistant-body {
   flex: 1;
-  min-height: 0;
   display: flex;
   gap: 16px;
   overflow: hidden;
@@ -622,7 +661,7 @@ const copyMessageContent = async (text: string) => {
 .history-section.collapsed {
   width: 0;
   margin-right: 20px;
-  /* 给箭头留点位置 */
+  /* 给箭头留位置 */
 }
 
 .history-panel {
@@ -801,7 +840,6 @@ const copyMessageContent = async (text: string) => {
 /* --- 右侧聊天区域 --- */
 .chat-panel {
   flex: 1;
-  min-height: 0;
   background: #ffffff;
   border-radius: 16px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.02);
@@ -812,15 +850,13 @@ const copyMessageContent = async (text: string) => {
 }
 
 .chat-container {
-  flex: 1;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  min-height: 0;
 }
 
 .chat-window {
   flex: 1;
-  min-height: 0;
   overflow-y: auto;
   padding: 24px 40px;
   scroll-behavior: smooth;
@@ -911,14 +947,14 @@ const copyMessageContent = async (text: string) => {
 /* AI 气泡样式 */
 .chat-row-assistant .chat-message {
   background-color: #f9fafb;
-  /* 极浅灰 */
+  /* 浅灰背景 */
   color: #374151;
   border-top-left-radius: 2px;
   /* 小角设计 */
   border: 1px solid #f3f4f6;
 }
 
-/* 用户 气泡样式 */
+/* 用户气泡样式 */
 .chat-row-user .chat-message {
   background-color: #059669;
   /* 主题绿 */
@@ -927,8 +963,7 @@ const copyMessageContent = async (text: string) => {
 }
 
 .empty-chat-state {
-  flex: 1;
-  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -937,7 +972,6 @@ const copyMessageContent = async (text: string) => {
 /* --- 底部输入区 --- */
 .input-wrapper {
   padding: 20px 40px;
-  flex-shrink: 0;
   border-top: 1px solid #f3f4f6;
   background-color: #ffffff;
 }
@@ -994,3 +1028,4 @@ const copyMessageContent = async (text: string) => {
   border-color: #a7f3d0;
 }
 </style>
+

@@ -1,94 +1,101 @@
-﻿# AI 助手页面接口说明
+# AI 问答系统后端接口文档（JWT 版）
 
-## 1. 适用范围
+## 1. 全局说明
+- Base URL：`http://<服务器IP>:8000`
+- 认证：所有请求需在 Header 携带 `Authorization: Bearer <jwtToken>`（注意 Bearer 后空格）
+- Token 会被解析出 `sub`（用户 ID）与 `identity`（角色）用于数据隔离
+- 通用 Content-Type：`application/json;charset=utf-8`；上传接口使用 `multipart/form-data`
 
-本文档列出 src/views/aiAssistant/index.vue 页面当前使用到的全部接口，便于直接交付后端。现阶段仅有一个接口，如增加新接口请继续在此补充。
+## 2. 接口一览
+| 场景                 | Method | URL                                              | 说明                     |
+| -------------------- | ------ | ------------------------------------------------ | ------------------------ |
+| 发送消息（流式+图片） | POST   | `/chat/stream`                                   | 文本+单/多图上传，SSE流  |
+| 获取会话列表         | GET    | `/conversations`                                 | 左侧会话列表             |
+| 获取消息详情         | GET    | `/conversations/{conversation_id}/messages`      | 某会话历史消息           |
+| 删除会话             | DELETE | `/conversations/{conversation_id}`               | 删除会话及其全部消息     |
 
-## 2. 接口概览
+## 3. 详细说明
 
-| 序号 | 接口用途    | 方法 | URL                    |
-| ---- | ----------- | ---- | ---------------------- |
-| 1    | AI 对话接口 | POST | /api/ai/assistant/chat |
+### 3.1 POST `/chat/stream`
+- 功能：发送文本和图片，实时返回回答（SSE 文本流）
+- 请求头：`Authorization: Bearer <jwtToken>`
+- Content-Type：`multipart/form-data`
+- FormData 字段：
+  - `query`：必填，本次提问
+  - `conversation_id`：可选，继续已有会话时传入
+  - `images`：可选，支持多张，字段名重复追加
+- 响应：
+  - 类型：`text/event-stream`，纯文本 chunk，收到一个 chunk 显示一个
+  - 响应头：`X-Conversation-ID` 返回本次会话 ID
 
-## 3. /api/ai/assistant/chat
+### 3.2 GET `/conversations`
+- 功能：获取会话列表
+- 响应示例：
+```json
+[
+  { "id": 105, "title": "如何学习Python", "created_at": "2023-12-25T10:00:00" },
+  { "id": 101, "title": "图片分析记录", "created_at": "2023-12-24T15:30:00" }
+]
+```
 
-### 3.1 功能
-
-根据用户输入的问题以及现有会话上下文，返回 AI 生成的回答、推荐追问和可选的 token 统计信息。前端调用封装见 src/api/aiAssistant.ts，业务逻辑位于 src/views/aiAssistant/index.vue。
-
-### 3.2 请求说明
-
-- Method：POST
-- Auth：Bearer Token（沿用平台鉴权，axios 拦截器已统一处理）
-- Timeout：30s
-- Content-Type：application/json;charset=utf-8
-
-#### 请求体示例
-
-`{
-  "conversationId": "conv_8f52d3...",
-  "prompt": "为什么水稻叶片会发黄？",
-  "history": [
-    { "role": "assistant", "content": "您好，我是您的农事 AI 助手...", "messageId": "msg_welcome", "timestamp": 1720392512000 },
-    { "role": "user", "content": "贵州最近天气怎么样？", "messageId": "msg_u_1", "timestamp": 1720392528000 }
-  ],
-  "metadata": {
-    "project": "crop-agent-web",
-    "source": "ai-assistant",
-    "locale": "zh-CN"
-  }
-}`
-字段说明：
-
-- conversationId：可选。首次提问为空，后端生成后返回；前端会保存并在后续请求中携带，以保证上下文衔接。
-- prompt：必填，当前这一条用户输入。
-- history：历史消息列表，包含
-  role（user/assistant）、content、messageId、 imestamp。
-- metadata：可扩展上下文（项目、来源、语言等）。
-
-### 3.3 响应说明
-
-`{
-  "conversationId": "conv_8f52d3...",
-  "messageId": "msg_a_1",
-  "answer": "结合近 7 天的气象与病虫害数据...",
-  "suggestions": [
-    "如何监测灌溉水位？",
-    "需要补充哪种肥料？"
-  ],
-  "usage": {
-    "totalTokens": 864,
-    "promptTokens": 412,
-    "completionTokens": 452
+### 3.3 GET `/conversations/{conversation_id}/messages`
+- 功能：获取指定会话的历史消息
+- 响应示例：
+```json
+[
+  {
+    "id": 201,
+    "role": "user",
+    "content": "帮我看图",
+    "images": [{ "url": "https://cos.example.com/1.jpg" }],
+    "created_at": "..."
   },
-  "latencyMs": 1350
-}`
-字段说明：
+  {
+    "id": 202,
+    "role": "assistant",
+    "content": "这是一只猫...",
+    "images": [],
+    "created_at": "..."
+  }
+]
+```
 
-- conversationId：必须回传。若前端未提供，后端需生成后返回。
-- messageId：本次 AI 回复的唯一 ID。
-- answer：展示给用户的文本（可为 Markdown）。
-- suggestions：可选，推荐追问列表。
-- usage：可选，token 统计信息。
-- latencyMs：可选，接口耗时（毫秒）。
+### 3.4 DELETE `/conversations/{conversation_id}`
+- 功能：删除指定会话及其消息
+- 响应示例：
+```json
+{ "status": "success" }
+```
 
-### 3.4 错误约定
+## 4. 前端调用示例（fetch）
+```js
+// 发送聊天（需传入登录后的 jwtToken）
+async function sendChat(text, convId, fileList, jwtToken) {
+  const formData = new FormData();
+  formData.append('query', text);
+  if (convId) formData.append('conversation_id', convId);
+  if (fileList) {
+    for (let i = 0; i < fileList.length; i++) {
+      formData.append('images', fileList[i]);
+    }
+  }
 
-| HTTP | 场景           | 示例                                                       |
-| ---- | -------------- | ---------------------------------------------------------- |
-| 400  | 参数校验失败   | { "code": "INVALID_PROMPT", "message": "prompt is empty" } |
-| 401  | 鉴权失败       | { "code": "UNAUTHORIZED", "message": "token expired" }     |
-| 429  | 触发限流       | { "code": "RATE_LIMIT", "message": "try again later" }     |
-| 500  | 模型或服务异常 | { "code": "AI_ERROR", "message": "service error" }         |
+  const response = await fetch('http://<服务器IP>:8000/chat/stream', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${jwtToken}` // 务必带上 Bearer
+    },
+    body: formData
+  });
 
-前端会直接展示 message 字段，建议同时返回 raceId 便于排查。
-
-### 3.5 调用流程
-
-1. 首次提问：conversationId 为空。
-2. 后端生成 conversationId / messageId 并返回 answer。
-3. 前端缓存会话 ID，后续提问会携带，后端即可延续上下文。
-
----
-
-目前 AI 助手页面只依赖上述接口，若新增功能请在本文件继续补充。
+  const newConvId = response.headers.get('X-Conversation-ID'); // 会话 ID
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    console.log(decoder.decode(value)); // 实时输出文字
+  }
+  return newConvId;
+}
+```
