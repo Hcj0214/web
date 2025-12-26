@@ -4,6 +4,8 @@ import path from 'path'
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  // 从 src 目录加载 .env.*（项目历史遗留文件放在 src 下）
+  envDir: path.resolve(__dirname, 'src'),
   plugins: [vue()],
   resolve: {
     alias: {

@@ -321,7 +321,9 @@ const loadConversationMessages = async (conversation: Conversation) => {
   conversation.loading = true
   try {
     const messages = await getConversationMessages(conversation.serverId)
-    conversation.messages = messages.map(mapMessagePayload)
+    const mapped = messages.map(mapMessagePayload)
+    // 没有历史消息时自动补一条欢迎语
+    conversation.messages = mapped.length ? mapped : [createWelcomeMessage()]
     if (conversation.messages.length) {
       const last = conversation.messages[conversation.messages.length - 1]
       conversation.updatedAt = last.createdAt || conversation.updatedAt
@@ -402,7 +404,7 @@ const sendQuestion = async () => {
 
   const now = Date.now()
   const userMessage: ChatMessage = { role: "user", content: trimmed, createdAt: now }
-  const assistantMessage: ChatMessage = { role: "assistant", content: "", createdAt: now }
+  const assistantMessage: ChatMessage = { role: "assistant", content: "正在思考...", createdAt: now }
 
   conversation.messages.push(userMessage, assistantMessage)
   scrollToBottom()
@@ -433,11 +435,19 @@ const sendQuestion = async () => {
     const decoder = new TextDecoder()
     if (!reader) throw new Error("Readable stream is not available")
 
+    let receivedFirstChunk = false
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
+      if (!receivedFirstChunk) {
+        assistantMessage.content = ""
+        receivedFirstChunk = true
+      }
       assistantMessage.content += decoder.decode(value, { stream: true })
       scrollToBottom()
+    }
+    if (!receivedFirstChunk && assistantMessage.content === "正在思考...") {
+      assistantMessage.content = ""
     }
   } catch (error) {
     console.error("AI 对话接口调用失败", error)
