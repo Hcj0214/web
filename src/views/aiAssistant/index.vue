@@ -156,6 +156,9 @@ import agentIcon from "@/assets/AIAssistant/AgentIcon.png"
 import { ArrowLeft, MoreFilled, Plus, Position, Opportunity, CopyDocument, Top } from "@element-plus/icons-vue"
 import { streamChat, getConversations, getConversationMessages, deleteConversation, type ConversationSummary, type ConversationMessagePayload } from "@/api/aiAssistant"
 
+// 农事 AI 助手页面：负责会话列表管理、消息流式收发，以及本地元数据（置顶/重命名）持久化。
+// 模板部分负责布局，以下逻辑侧重数据同步与交互反馈。
+
 interface ChatMessage {
   id?: string | number
   role: "assistant" | "user"
@@ -182,6 +185,7 @@ type HistoryCommand = {
   id: string
 }
 
+// ------------- 全局状态与缓存键 -------------
 const conversations = ref<Conversation[]>([])
 const activeConversation = ref<Conversation | null>(null)
 const isHistoryCollapsed = ref(false)
@@ -194,6 +198,8 @@ const MAX_TITLE_LENGTH = 20
 const LOCAL_META_KEY = "ai_assistant_meta"
 const localMeta = ref<Record<string, { title?: string; pinned?: boolean }>>({})
 
+// ------------- 工具函数 -------------
+// 消息列表保持在底部，便于查看最新回复
 const scrollToBottom = () => {
   nextTick(() => {
     if (chatWindowRef.value) {
@@ -202,6 +208,7 @@ const scrollToBottom = () => {
   })
 }
 
+// 将时间戳转成「当天显示时分，其他显示月日」的友好格式
 const formatTime = (timestamp: number) => {
   const date = new Date(timestamp)
   const isToday = new Date().toDateString() === date.toDateString()
@@ -210,6 +217,8 @@ const formatTime = (timestamp: number) => {
     : date.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" })
 }
 
+// ------------- 本地元数据（置顶/重命名）处理 -------------
+// 从 localStorage 读取会话元信息，避免接口数据缺少用户定制信息
 const loadLocalMeta = () => {
   try {
     const raw = localStorage.getItem(LOCAL_META_KEY)
@@ -227,6 +236,7 @@ const persistLocalMeta = () => {
   }
 }
 
+// 将本地元数据应用到当前会话对象（置顶状态、重命名标题）
 const applyLocalMeta = (conversation: Conversation) => {
   const meta = localMeta.value[conversation.id]
   conversation.pinned = meta?.pinned ?? false
@@ -235,6 +245,7 @@ const applyLocalMeta = (conversation: Conversation) => {
   }
 }
 
+// 后端生成新 ID 时同步本地缓存键，避免元数据丢失
 const updateMetaForIdChange = (oldId: string, newId: string) => {
   if (oldId === newId) return
   const meta = localMeta.value[oldId]
@@ -245,12 +256,15 @@ const updateMetaForIdChange = (oldId: string, newId: string) => {
   }
 }
 
+// ------------- 数据映射与默认消息 -------------
+// 进入新会话时给用户的问候语，防止空白列表
 const createWelcomeMessage = (): ChatMessage => ({
   role: "assistant",
   content: "您好，我是您的专属农业 AI 助手。我可以帮您制定农事计划或提供气象预警建议。请问有什么可以帮您？",
   createdAt: Date.now()
 })
 
+// 将后端返回的会话概要映射为前端结构，补齐时间戳与本地元数据
 const mapConversationSummary = (item: ConversationSummary): Conversation => {
   const timestamp = item.created_at ? Date.parse(item.created_at) || Date.now() : Date.now()
   const conversation: Conversation = {
@@ -267,6 +281,7 @@ const mapConversationSummary = (item: ConversationSummary): Conversation => {
   return conversation
 }
 
+// 将后端消息转换为页面使用的消息格式
 const mapMessagePayload = (payload: ConversationMessagePayload): ChatMessage => ({
   id: payload.id,
   role: payload.role === "assistant" ? "assistant" : "user",
@@ -284,12 +299,14 @@ const orderedConversations = computed(() => {
 const activeConversationId = computed(() => activeConversation.value?.id ?? null)
 const currentConversation = computed(() => activeConversation.value)
 
+// 根据用户输入生成标题，超长内容自动截断
 const buildTitleFromMessage = (message: string) => {
   const trimmed = message.trim()
   if (!trimmed) return "新对话"
   return trimmed.length > MAX_TITLE_LENGTH ? `${trimmed.slice(0, MAX_TITLE_LENGTH)}...` : trimmed
 }
 
+// 若对话仍是默认标题或本地临时会话，则在首条消息后自动重命名
 const updateConversationTitle = (conversation: Conversation, message: string) => {
   if (!conversation) return
   const defaultPrefixes = ["新对话", "默认对话"]
@@ -298,6 +315,7 @@ const updateConversationTitle = (conversation: Conversation, message: string) =>
   conversation.title = buildTitleFromMessage(message)
 }
 
+// 新建本地会话，立即附带欢迎语，避免空白界面
 const startNewConversation = (title?: string) => {
   const timestamp = Date.now()
   const newConversation: Conversation = {
@@ -316,6 +334,7 @@ const startNewConversation = (title?: string) => {
   return newConversation
 }
 
+// 懒加载某个会话的历史消息，缺省时填充欢迎语保证列表可见
 const loadConversationMessages = async (conversation: Conversation) => {
   if (!conversation.serverId || conversation.loading) return
   conversation.loading = true
@@ -338,6 +357,7 @@ const loadConversationMessages = async (conversation: Conversation) => {
   }
 }
 
+// 首屏加载会话列表，若无历史记录则创建默认对话
 const loadConversationList = async () => {
   if (hasInitializedHistory.value) return
   isHistoryLoading.value = true
@@ -365,10 +385,13 @@ onMounted(() => {
   loadConversationList()
 })
 
+// ------------- 交互事件 -------------
+// 创建一个空白对话并切换至该对话
 const handleNewConversation = () => {
   startNewConversation()
 }
 
+// 选择不同的会话并按需加载消息
 const selectConversation = async (id: string) => {
   if (activeConversationId.value === id) return
   const target = conversations.value.find((item) => item.id === id)
@@ -383,10 +406,12 @@ const selectConversation = async (id: string) => {
   }
 }
 
+// 折叠/展开历史列表侧边栏
 const toggleHistoryPanel = () => {
   isHistoryCollapsed.value = !isHistoryCollapsed.value
 }
 
+// 输入框快捷键：Enter 发送，Shift+Enter 换行
 const handleInputKeydown = (event: KeyboardEvent) => {
   if (event.key === "Enter" && !event.shiftKey) {
     event.preventDefault()
@@ -394,6 +419,7 @@ const handleInputKeydown = (event: KeyboardEvent) => {
   }
 }
 
+// 核心发送逻辑：先展示本地消息，再调用流式接口，逐块追加 AI 回复
 const sendQuestion = async () => {
   if (isSending.value) return
   const trimmed = question.value.trim()
@@ -460,6 +486,7 @@ const sendQuestion = async () => {
   }
 }
 
+// 顶部历史记录下拉菜单的操作分发
 const handleHistoryCommand = async (command: HistoryCommand) => {
   if (!command) return
   if (command.type === "rename") await renameConversation(command.id)
@@ -468,6 +495,7 @@ const handleHistoryCommand = async (command: HistoryCommand) => {
   else if (command.type === "delete") await confirmDeleteConversation(command.id)
 }
 
+// 重命名对话并同步持久化
 const renameConversation = async (id: string) => {
   const target = conversations.value.find(c => c.id === id)
   if (!target) return
@@ -488,6 +516,7 @@ const renameConversation = async (id: string) => {
   }
 }
 
+// 置顶当前对话，更新本地缓存，便于排序
 const pinConversation = async (id: string) => {
   const target = conversations.value.find(c => c.id === id)
   if (target) {
@@ -498,6 +527,7 @@ const pinConversation = async (id: string) => {
   }
 }
 
+// 取消置顶并保持本地状态一致
 const unpinConversation = async (id: string) => {
   const target = conversations.value.find(c => c.id === id)
   if (target) {
@@ -508,6 +538,7 @@ const unpinConversation = async (id: string) => {
   }
 }
 
+// 删除会话：先更新前端列表，再尝试调用后端删除，同时清理本地元数据
 const confirmDeleteConversation = async (id: string) => {
   const target = conversations.value.find((item) => item.id === id)
   if (!target) return
@@ -537,6 +568,7 @@ const confirmDeleteConversation = async (id: string) => {
   }
 }
 
+// 一键复制气泡内容，失败时提示用户
 const copyMessageContent = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text)
