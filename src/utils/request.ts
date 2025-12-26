@@ -43,6 +43,12 @@ service.interceptors.response.use(
     return res
   },
   (error) => {
+    const status = error.response?.status
+    const url = error.config?.url || ''
+    // 今日大气数据接口 402 由调用方自行处理（提示暂无数据），避免重复弹错
+    if (status === 402 && url.includes('/atmosphere/today')) {
+      return Promise.reject(error)
+    }
     console.error('Response error:', error)
     ElMessage.error(error.message || '请求失败')
     return Promise.reject(error)

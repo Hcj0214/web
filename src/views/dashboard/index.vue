@@ -1906,10 +1906,18 @@ const weatherData = ref({
 const monthlyWeatherData = ref(generateMonthlyData())
 
 // 在实际应用中，这里需要添加获取实时气象数据的函数
+let lastWarnGardenForWeather = ''
+let hasWarnedTodayWeather = false
+
 const fetchWeatherData = async (gardenName: string) => {
   if (!gardenName) {
     console.warn('未提供果园名称，无法获取天气数据')
     return
+  }
+
+  if (gardenName !== lastWarnGardenForWeather) {
+    hasWarnedTodayWeather = false
+    lastWarnGardenForWeather = gardenName
   }
 
   // 根据果园名称获取对应的plot_code
@@ -1966,8 +1974,25 @@ const fetchWeatherData = async (gardenName: string) => {
       ElMessage.warning('获取天气数据失败：数据格式不正确')
     }
   } catch (error) {
+    const status = (error as any)?.response?.status
+    const detail = (error as any)?.response?.data?.detail
+    if (status === 402) {
+      if (!hasWarnedTodayWeather) {
+        const target = gardenName || '地块'
+        ElMessage.warning(`${target}暂无气象数据`)
+        hasWarnedTodayWeather = true
+      }
+      weatherData.value = {
+        windSpeed: 0,
+        windScale: 0,
+        windDirection: 0,
+        airTemperature: 0,
+        airHumidity: 0
+      }
+      return
+    }
     console.error('获取今日大气数据失败:', error)
-    console.error('错误详情:', error.response?.data || error.message)
+    console.error('错误详情:', (error as any)?.response?.data || (error as any)?.message)
     ElMessage.error('获取今日大气数据失败')
   }
 }

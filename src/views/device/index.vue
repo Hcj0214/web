@@ -2679,33 +2679,38 @@ const handleDataCurrentChange = (val: number) => {
   loadDeviceDataDetails();
 }
 
-// 处理视频错误
+// 处理视频错误（按弹窗生命周期去重，同一批只提示一次）
+let hasWarnedVideoError = false
 const handleVideoError = (item: any, e: Event) => {
-  console.error('视频加载失败:', item.url, e);
+  console.error('视频加载失败:', item.url, e)
 
-  // 检测浏览器是否支持HEVC编码
-  const video = e.target as HTMLVideoElement;
-  if (video && video.error) {
-    const errorCode = video.error.code;
-    let errorMessage = '视频加载失败';
-
-    // 根据错误码判断问题类型
-    switch (errorCode) {
-      case MediaError.MEDIA_ERR_DECODE:
-        errorMessage = '当前浏览器不支持HEVC编码，建议使用Chrome浏览器';
-        break;
-      case MediaError.MEDIA_ERR_NETWORK:
-        errorMessage = '网络错误，请检查网络连接';
-        break;
-      case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
-        errorMessage = '视频格式不支持，建议使用Chrome浏览器';
-        break;
-      default:
-        errorMessage = '视频播放错误，建议使用Chrome浏览器';
-    }
-
-    ElMessage.warning(errorMessage);
+  const video = e.target as HTMLVideoElement
+  if (video) {
+    video.pause()
   }
+
+  if (hasWarnedVideoError) return
+  hasWarnedVideoError = true
+
+  const errorCode = video?.error?.code
+  let errorMessage = '视频加载失败'
+
+  // 根据错误码判断问题类型
+  switch (errorCode) {
+    case MediaError.MEDIA_ERR_DECODE:
+      errorMessage = '当前浏览器不支持HEVC编码，建议使用Chrome浏览器'
+      break
+    case MediaError.MEDIA_ERR_NETWORK:
+      errorMessage = '网络错误，请检查网络连接'
+      break
+    case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
+      errorMessage = '视频格式不支持，建议使用Chrome浏览器'
+      break
+    default:
+      errorMessage = '视频播放错误，建议使用Chrome浏览器'
+  }
+
+  ElMessage.warning(errorMessage)
 }
 
 // 下载视频
