@@ -173,7 +173,7 @@ interface Conversation {
   createdAt: number
   updatedAt: number
   messages: ChatMessage[]
-  serverId?: string
+  serverId?: string | null
   hasLoadedMessages: boolean
   isLocal?: boolean
   loading?: boolean
@@ -321,6 +321,7 @@ const startNewConversation = (title?: string) => {
   const newConversation: Conversation = {
     id: `local-${timestamp}`,
     title: title || `新对话${conversations.value.length + 1}`,
+    serverId: null,
     createdAt: timestamp,
     updatedAt: timestamp,
     messages: [createWelcomeMessage()],
@@ -334,7 +335,7 @@ const startNewConversation = (title?: string) => {
   return newConversation
 }
 
-// 懒加载某个会话的历史消息，缺省时填充欢迎语保证列表可见
+// 加载某个会话的历史消息，缺省时填充欢迎语保证列表可见
 const loadConversationMessages = async (conversation: Conversation) => {
   if (!conversation.serverId || conversation.loading) return
   conversation.loading = true
@@ -439,18 +440,38 @@ const sendQuestion = async () => {
 
   const formData = new FormData()
   formData.append("query", trimmed)
-  if (conversation.serverId) {
-    formData.append("conversation_id", conversation.serverId)
+  if (conversation.serverId !== undefined && conversation.serverId !== null) {
+    formData.append("conversation_id", String(conversation.serverId))
   }
 
   try {
     const { response, conversationId } = await streamChat(formData)
 
-    if (conversationId && conversationId !== conversation.serverId) {
+    let resolvedConversationId = conversationId
+    if (!resolvedConversationId) {
+      try {
+        const list = await getConversations()
+        const knownServerIds = new Set(
+          conversations.value
+            .map((c) => c.serverId)
+            .filter((id): id is string | number => Boolean(id))
+            .map((id) => String(id))
+        )
+        const newItem = list.find((item) => !knownServerIds.has(String(item.id)))
+        const fallbackId = newItem?.id ?? list[0]?.id
+        if (fallbackId) {
+          resolvedConversationId = String(fallbackId)
+        }
+      } catch (err) {
+        console.warn("获取会话列表以回填会话 ID 失败", err)
+      }
+    }
+
+    if (resolvedConversationId && resolvedConversationId !== conversation.serverId) {
       const oldId = conversation.id
-      conversation.id = conversationId
-      conversation.serverId = conversationId
-      updateMetaForIdChange(oldId, conversationId)
+      conversation.id = resolvedConversationId
+      conversation.serverId = resolvedConversationId
+      updateMetaForIdChange(oldId, resolvedConversationId)
       const index = conversations.value.findIndex((item) => item.id === oldId)
       if (index !== -1) {
         conversations.value.splice(index, 1, conversation)
